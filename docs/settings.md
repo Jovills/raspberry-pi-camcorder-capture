@@ -1,0 +1,56 @@
+# Settings
+
+Most settings are on the phone page. Everything is also in `/etc/camcorder.conf`
+on the Pi. To edit it:
+
+```
+sudo nano /etc/camcorder.conf
+sudo systemctl restart camcorder
+```
+
+| Setting | Values | What it does |
+|---|---|---|
+| `standard` | `PAL` / `NTSC` | European camcorders (model name ending in E) are PAL |
+| `input` | `0`, `1`, … | Which socket on the dongle. `sudo camcorder check` lists them |
+| `aspect` | `4:3` / `16:9` | 16:9 only if you filmed in wide mode |
+| `motion` | `normal` / `smooth` | 25 fps like the camcorder, or 50 fps (smoother, uses twice the processing) |
+| `crf` | `18` | Picture quality. Lower is better and bigger |
+| `preset` | `superfast` | Change to `ultrafast` if recordings stutter |
+| `button_gpio`, `led_gpio` | `17`, `27` | Pins for the button and LED |
+| `hotspot` | `auto` / `always` / `off` | When the Pi makes its own Wi-Fi |
+
+## The Pi's own Wi-Fi
+
+```
+sudo camcorder hotspot           show its name, password and QR code
+sudo camcorder hotspot auto      only when no known Wi-Fi is found (default)
+sudo camcorder hotspot always    always (the Pi leaves your home Wi-Fi)
+sudo camcorder hotspot off       never
+```
+
+The password is created on your Pi when you install, so every Pi has its own.
+Anyone on your home Wi-Fi can read it from the Pi.
+
+## Bluetooth remote
+
+Any key on a USB keypad works straight away. A Bluetooth phone-camera shutter
+remote needs pairing once. Switch the remote on, then on the Pi:
+
+```
+sudo bluetoothctl
+scan on          (wait for the remote's name and address, like AA:BB:CC:11:22:33)
+pair AA:BB:CC:11:22:33
+trust AA:BB:CC:11:22:33
+connect AA:BB:CC:11:22:33
+exit
+```
+
+It reconnects by itself after that. `sudo camcorder check` lists connected remotes.
+
+## Commands
+
+```
+sudo camcorder check     what the recorder can see
+sudo camcorder toggle    start or stop recording
+journalctl -u camcorder -f    live log, to see errors
+```

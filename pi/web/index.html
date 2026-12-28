@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Camcorder">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-180.png">
+<meta name="theme-color" content="#14171a">
+<title>Camcorder</title>
+<style>
+:root{--bg:#14171a;--panel:#1f2428;--line:#343b41;--text:#eef1f2;--dim:#a3adb4;--rec:#f0442e;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,system-ui,sans-serif;max-width:560px;margin:auto;
+ padding:max(12px,env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+button,select{font:inherit;color:inherit;touch-action:manipulation}
+#finder{position:relative;aspect-ratio:4/3;background:#000;border-radius:10px;overflow:hidden;margin:0 -4px}
+#finder.wide{aspect-ratio:16/9}
+#finder img{width:100%;height:100%;display:block;object-fit:fill}
+#nopic{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim);padding:24px}
+#osd{position:absolute;inset:12px 14px auto;display:flex;justify-content:space-between;font:600 17px ui-monospace,Menlo,monospace;
+ font-variant-numeric:tabular-nums;text-shadow:0 0 3px #000,0 1px 2px #000}
+#osd i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--rec);margin-right:7px}
+#status{text-align:center;min-height:48px;padding:12px 0 0;color:var(--dim)}
+#status.bad{color:#ffab9e}
+#shutter{display:block;width:92px;height:92px;margin:14px auto 8px;border-radius:50%;border:4px solid var(--text);background:none;padding:7px}
+#shutter span{display:block;width:100%;height:100%;border-radius:50%;background:var(--rec);transition:.18s}
+#shutter.on span{border-radius:9px;transform:scale(.55)}
+#shutter:disabled{opacity:.35}
+#label{text-align:center;font-weight:600;margin-bottom:26px}
+:focus-visible{outline:3px solid #7cc4ff;outline-offset:3px}
+h2{font-size:17px;margin:0 0 8px}
+section{margin-top:26px}
+.panel{background:var(--panel);border-radius:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:6px 14px}
+.row+.row{border-top:1px solid var(--line)}
+.row small{color:var(--dim);font-size:15px;display:block}
+.row a{color:#8fcbff;text-decoration:none;padding:11px 8px}
+select{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;max-width:62%}
+.plain{background:var(--panel);border:0;border-radius:10px;min-height:50px;width:100%;padding:0 14px}
+.note{color:var(--dim);font-size:15px;padding:14px}
+.links{display:flex}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="finder">
+ <img id="pic" alt="Live picture from the camcorder" hidden>
+ <div id="nopic">Waiting for a picture</div>
+ <div id="osd"><span id="rec" hidden><i></i>REC</span><span id="time"></span></div>
+</div>
+<p id="status" role="status"></p>
+<button id="shutter" aria-labelledby="label" disabled><span></span></button>
+<p id="label">Record</p>
+<section id="lib">
+ <h2>Recordings</h2>
+ <div class="panel" id="files"><p class="note">Loading</p></div>
+</section>
+<section id="set">
+ <h2>Settings</h2>
+ <div class="panel">
+  <label class="row">Camcorder type<select data-key="standard"><option value="PAL">PAL (Europe)</option><option value="NTSC">NTSC (US, Japan)</option></select></label>
+  <label class="row">Connection<select data-key="input"></select></label>
+  <label class="row">Picture shape<select data-key="aspect"><option>4:3</option><option>16:9</option></select></label>
+ </div>
+</section>
+<section id="off"><button class="plain" id="power">Turn off the Pi</button></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let state='',pending=0,off=false,fails=0;
+async function api(path,body){
+  const o=body===undefined?{}:{method:'POST',headers:{'X-Camcorder':'1'},body:JSON.stringify(body)};
+  const r=await fetch('/api/'+path,{...o,signal:AbortSignal.timeout(8000)});
+  const j=await r.json(); if(!r.ok) throw Error(j.error); return j;
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const gb=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
+const clock=s=>[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
+function say(t,bad){ if($('status').textContent!==t)$('status').textContent=t; $('status').className=bad?'bad':''; }
+function show(s){
+  const was=state; state=s.state;
+  const on=state==='recording',busy=state==='starting'||state==='saving',idle=!on&&!busy;
+  if(pending&&(state!==was||Date.now()-pending>5000)) pending=0;
+  $('rec').hidden=!on; $('time').textContent=on?clock(s.seconds):'';
+  $('shutter').classList.toggle('on',on); $('shutter').disabled=busy||!!pending;
+  $('label').textContent=on?'Stop':state==='saving'?'Saving':state==='starting'?'Starting':'Record';
+  $('lib').hidden=$('set').hidden=$('off').hidden=!idle;
+  if(on) say(s.file+(s.minutes_left!=null?', about '+s.minutes_left+' min of space left':''));
+  else if(state==='saving') say('Saving the video. Do not unplug the USB stick.');
+  else if(s.message) say(s.message[0].toUpperCase()+s.message.slice(1),true);
+  else say(idle?'Ready':'');
+  if(idle&&(!was||was==='saving'||was==='starting')) loadFiles();
+}
+async function poll(){
+  while(!off){
+    if(!document.hidden) try{ show(await api('status')); fails=0; }
+      catch(e){ if(++fails>1){ $('shutter').disabled=true; say('Cannot reach the recorder. Check that your phone is on the same Wi-Fi.',true); } }
+    await wait(700);
+  }
+}
+async function picture(){
+  const img=$('pic');
+  while(!off){
+    if(document.hidden){ await wait(500); continue; }
+    const next=new Image(); next.src='/preview.jpg?'+Date.now();
+    try{ await next.decode(); img.src=next.src; img.hidden=false; $('nopic').hidden=true; await wait(180); }
+    catch(e){ img.hidden=true; $('nopic').hidden=false;
+      $('nopic').textContent='No picture yet. Check that the dongle is plugged in and the camcorder is on.'; await wait(900); }
+  }
+}
+async function loadFiles(){
+  const box=$('files');
+  const note=t=>{const p=document.createElement('p');p.className='note';p.textContent=t;box.replaceChildren(p)};
+  try{
+    const {files,free}=await api('files');
+    if(!files.length) return note('No recordings yet. '+gb(free)+' free.');
+    box.replaceChildren(...files.map(f=>{
+      const row=document.createElement('div'),n=document.createElement('div'),l=document.createElement('div');
+      row.className='row'; l.className='links'; n.textContent=f.name.split('.')[0];
+      const sm=document.createElement('small'); sm.textContent=gb(f.size); n.append(sm);
+      const link=(t,q)=>{const a=document.createElement('a');a.textContent=t;a.href='/files/'+f.name+q;a.setAttribute('aria-label',t+' '+n.firstChild.data);l.append(a);return a};
+      if(f.name.endsWith('.mp4')) link('Play','').target='_blank';
+      link('Download','?download'); row.append(n,l); return row;
+    }));
+    const p=document.createElement('p'); p.className='note'; p.style.borderTop='1px solid var(--line)'; p.textContent=gb(free)+' free'; box.append(p);
+  }catch(e){ note(e.message); }
+}
+async function loadSettings(){
+  try{
+    const s=await api('settings'),sel=document.querySelector('[data-key=input]');
+    const list=s.inputs.length?s.inputs:[[s.input,'Input '+s.input]];
+    sel.replaceChildren(...list.map(([v,t])=>new Option(t,v)));
+    document.querySelectorAll('[data-key]').forEach(e=>e.value=s[e.dataset.key]);
+    $('finder').classList.toggle('wide',s.aspect==='16:9');
+  }catch(e){}
+}
+document.querySelectorAll('[data-key]').forEach(e=>e.onchange=async()=>{
+  try{ await api('settings',{[e.dataset.key]:e.value}); }catch(x){ alert(x.message); } loadSettings();
+});
+$('shutter').onclick=async()=>{
+  pending=Date.now(); $('shutter').disabled=true;
+  try{ await api(state==='recording'?'stop':'start',{}); }catch(e){ pending=0; say(e.message,true); }
+};
+$('power').onclick=async()=>{
+  if(!confirm('Turn off the Pi? You need to reconnect its power to start it again.')) return;
+  try{ await api('shutdown',{}); off=true; document.querySelector('main').innerHTML='<p id="status">Turning off. Wait 10 seconds before you unplug the power.</p>'; }
+  catch(e){ say(e.message,true); }
+};
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&(state==='ready'||state==='error')){ loadFiles(); loadSettings(); } });
+poll(); picture(); loadSettings();
+</script>
+</body>
+</html>
