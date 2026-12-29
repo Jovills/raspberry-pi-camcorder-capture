@@ -11,7 +11,10 @@ export DEBIAN_FRONTEND=noninteractive   # the update button runs this with nobod
 
 apt-get update
 apt-get install -y ffmpeg v4l-utils alsa-utils exfatprogs python3-gpiozero python3-lgpio python3-evdev python3-pil bluez qrencode \
-    avahi-daemon network-manager dnsmasq-base samba samba-common-bin fonts-dejavu-core
+    avahi-daemon network-manager dnsmasq-base fonts-dejavu-core
+# Only the file-sharing part of Samba. Without this, apt also pulls in a whole
+# Windows domain controller (samba-ad-dc, winbind and friends) that is never used
+apt-get install -y --no-install-recommends samba samba-common-bin
 
 if [ ! -f /etc/camcorder.conf ]; then
 cat > /etc/camcorder.conf <<'EOF'
