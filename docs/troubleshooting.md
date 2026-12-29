@@ -1,7 +1,12 @@
 # Troubleshooting
 
-Start with `sudo camcorder check`, and watch the log while you try again:
-`journalctl -u camcorder -f`
+**Easiest:** open the phone page and tap **Show diagnostics**. It shows the dongle,
+picture size, sound, USB stick, power, temperature and Wi-Fi, each with a green or
+red dot, and the latest log messages. **Copy diagnostics** copies it all, ready to
+paste into an issue.
+
+From a computer: `sudo camcorder check`, and the live log with
+`journalctl -u camcorder -f`.
 
 **Dongle: NOT FOUND**
 - Run `lsusb`. If it shows an ID like `05e1:0408 Syntek`, the dongle is seen.
@@ -36,6 +41,12 @@ Start with `sudo camcorder check`, and watch the log while you try again:
 - Wait at least a minute after switching on.
 - Check `sudo camcorder hotspot` says `Mode: auto`.
 
+**Automatic recording doesn't start, or doesn't stop**
+- Show diagnostics and look at **picture level** with the camcorder on and off.
+- On should be well above `auto_threshold` (6), off close to 0. If not, change
+  `auto_threshold` in `/etc/camcorder.conf` to a number between the two, then
+  `sudo systemctl restart camcorder`.
+- A very dark or covered lens can look like "no picture". Open the lens cover.
+
 **Something else**
-Open an issue with what `sudo camcorder check` shows and the last lines of
-`journalctl -u camcorder`.
+Open an issue and paste what **Copy diagnostics** gives you.

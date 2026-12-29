@@ -29,6 +29,8 @@ Camcorder AV/S-Video out ──> USB capture dongle ──> Raspberry Pi 4 ─�
 7. [Get the videos onto your computer](#7-get-the-videos-onto-your-computer)
 8. [Print the case](#8-print-the-case)
 
+Having trouble? Open the phone page and tap **Show diagnostics**.
+
 More: [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md) ·
 [Optional iPhone app](ios-app/README.md)
 
@@ -136,6 +138,12 @@ password), then open the same address. If that address doesn't open there, use
 | Slow blink | Something's wrong (check the phone page or `sudo camcorder check`) |
 
 A Bluetooth remote needs pairing once; see [Settings](docs/settings.md#bluetooth-remote).
+
+**Automatic, like a camcorder:** on the phone page, under Settings, set
+**Start recording** to **Automatically**. From then on it records whenever the
+camcorder is switched on and sends a picture, and saves the file when you switch
+the camcorder off. No phone or button needed. You can still stop a recording by
+hand; it then waits until the camcorder is switched off and on again.
 
 ## 7. Get the videos onto your computer
 

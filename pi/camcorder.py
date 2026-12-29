@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Camcorder recorder with button and phone control.
 Commands: run | check | toggle | hotspot [auto|always|off]"""
-import configparser, json, os, queue, re, secrets, shutil, signal, socket
+import collections, configparser, json, os, queue, re, secrets, shutil, signal, socket
 import subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,7 +21,7 @@ def load_conf():
     c.read_dict({"camcorder": {
         "standard": "PAL", "input": "0", "aspect": "4:3", "crf": "18",
         "preset": "superfast", "motion": "normal", "button_gpio": "17", "led_gpio": "27",
-        "web_port": "80"}})
+        "web_port": "80", "auto_record": "off", "auto_threshold": "6"}})
     c.read(CONF)
     return c["camcorder"]
 
@@ -39,8 +39,40 @@ def save_conf(cfg, changes):
     tmp.replace(CONF)
 
 
+LOG = collections.deque(maxlen=80)   # recent messages, for the diagnostics panel
+
+
 def log(*a):
-    print(*a, flush=True)
+    msg = " ".join(str(x) for x in a)
+    print(msg, flush=True)
+    if not LOG or not LOG[-1].endswith(" " + msg):   # skip repeats
+        LOG.append(time.strftime("%H:%M:%S ") + msg)
+
+
+def log_output(proc, prefix):
+    """Copy a program's error messages into the log."""
+    def run():
+        for line in proc.stderr:
+            line = line.strip()
+            if line and "deprecated pixel format" not in line:
+                log(prefix, line)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def picture_level():
+    """How much detail the live picture has, or None if there is no fresh picture.
+    A camcorder picture scores well above 10. A blue or black "no signal"
+    screen from the dongle scores close to 0."""
+    try:
+        if time.time() - PREVIEW.stat().st_mtime > 2:
+            return None
+        from PIL import Image, ImageStat
+        with Image.open(PREVIEW) as im:
+            im.draft("L", (80, 60))
+            small = im.convert("L").resize((80, 60))
+        return round(ImageStat.Stat(small).stddev[0], 1)
+    except Exception:
+        return None
 
 
 def usb_parent(path):
@@ -211,7 +243,9 @@ class Preview:
                     return
                 self.proc = subprocess.Popen(
                     ["ffmpeg", "-loglevel", "error", "-nostdin", *args,
-                     *preview_args(self.rec.cfg)], start_new_session=True)
+                     *preview_args(self.rec.cfg)], start_new_session=True,
+                    stderr=subprocess.PIPE, text=True, errors="replace")
+                log_output(self.proc, "preview:")
 
     def _stop(self):
         if self.proc:
@@ -291,12 +325,47 @@ class Recorder:
         self.quit = False
         self.preview = Preview(self)
         self.library = Library(self)
+        # automatic recording
+        self.level = None
+        self.seen_since = self.lost_since = None
+        self.auto_blocked = False   # set when you stop by hand, until the picture goes
+        self.auto_retry_at = 0
+
+    def auto_on(self):
+        return self.cfg.get("auto_record", "off") == "on"
+
+    def auto_tick(self):
+        """Returns "start" or "stop" when automatic recording wants that."""
+        if not self.auto_on():
+            self.auto_blocked = False
+            self.level = None
+            return None
+        self.preview.wanted = time.monotonic()   # keep the live picture coming
+        self.level = picture_level()
+        now = time.monotonic()
+        seen = self.level is not None and self.level >= self.cfg.getfloat("auto_threshold", 6)
+        if seen:
+            self.seen_since = self.seen_since or now
+            self.lost_since = None
+        else:
+            self.lost_since = self.lost_since or now
+            self.seen_since = None
+            if now - self.lost_since > 2:
+                self.auto_blocked = False
+        if (self.state == "ready" and seen and not self.auto_blocked
+                and now - self.seen_since >= 2 and now > self.auto_retry_at):
+            return "start"
+        if (self.state == "recording" and self.lost_since and now - self.lost_since >= 4
+                and now - self.started > 6):
+            return "stop"
+        return None
 
     def send(self, command):
         self.commands.put(command)
 
     def status(self):
-        s = {"state": self.state, "message": self.message}
+        s = {"state": self.state, "message": self.message, "auto": self.auto_on(),
+             "level": self.level}
         if self.state == "recording":
             s["seconds"] = int(time.monotonic() - self.started)
             s["file"] = self.file.stem
@@ -338,11 +407,14 @@ class Recorder:
                     "-c:v", "libx264", "-preset", self.cfg["preset"],
                     "-crf", self.cfg["crf"], "-g", "50", str(self.file)]
             cmd += preview_args(self.cfg)
-            self.proc = subprocess.Popen(cmd, start_new_session=True)
+            self.proc = subprocess.Popen(cmd, start_new_session=True,
+                                         stderr=subprocess.PIPE, text=True, errors="replace")
+            log_output(self.proc, "ffmpeg:")
         except Exception:
             unmount_stick(self.root)
             raise
         self.started = time.monotonic()
+        self.seen_since = self.lost_since = None
         self.state = "recording"
         log("recording", self.file.name)
 
@@ -404,13 +476,18 @@ class Recorder:
             if self.quit:
                 break
             try:
+                auto = self.auto_tick()
                 if self.state == "recording":
                     full = False
                     try:
                         full = shutil.disk_usage(self.root).free < MIN_FREE
                     except OSError:
                         pass
-                    if cmd in ("stop", "toggle") or full or self.proc.poll() is not None:
+                    by_hand = cmd in ("stop", "toggle")
+                    if by_hand or full or auto == "stop" or self.proc.poll() is not None:
+                        if auto == "stop" and not by_hand:
+                            log("picture gone, stopping")
+                        self.auto_blocked = by_hand   # don't restart while the picture is still there
                         if not self.stop():
                             self.fail("The recording ended early. Check the cables and USB stick.")
                         elif full:
@@ -419,6 +496,13 @@ class Recorder:
                             self.commands.get()
                 elif cmd in ("start", "toggle"):
                     self.start()
+                elif auto == "start":
+                    log("picture detected, recording automatically")
+                    try:
+                        self.start()
+                    except Exception:
+                        self.auto_retry_at = time.monotonic() + 30   # wait before trying again
+                        raise
                 elif self.state == "error" and time.monotonic() > self.error_until:
                     self.state = "ready"
             except Exception as e:
@@ -439,6 +523,78 @@ def led_loop(rec, led):
         if off:
             led.off()
             time.sleep(off)
+
+
+def diagnostics(rec):
+    """Everything worth checking when something doesn't work."""
+    items = []
+
+    def add(label, value, ok=None):
+        items.append({"label": label, "value": value, "ok": ok})
+
+    v = find_video()
+    if v:
+        add("Capture dongle", f"{v[0]} ({v[1]})", True)
+        if v[1] == "uvcvideo":
+            fmt, size = uvc_format(v[0], rec.cfg["standard"].upper() == "PAL")
+            add("Picture format", f"{size} {fmt or '(format not listed)'}", bool(fmt))
+        else:
+            add("Picture format", f"{rec.cfg['standard']}, input {rec.cfg['input']}")
+        audio = find_audio(v[2])
+        add("Sound", audio or "not found, recording without sound", bool(audio))
+    else:
+        add("Capture dongle", "not found. Check its USB plug", False)
+    s = find_stick()
+    if s:
+        free = ""
+        where = rec.root if rec.state == "recording" else s[1]
+        if where:
+            try:
+                free = f", {shutil.disk_usage(where).free / 1e9:.1f} GB free"
+            except OSError:
+                pass
+        add("USB stick", s[0] + free, True)
+    else:
+        add("USB stick", "not found. Use one formatted as exFAT", False)
+    if rec.auto_on():
+        lvl = rec.level
+        add("Automatic recording", "waiting for a picture" if lvl is None else
+            f"picture level {lvl}, records above {rec.cfg['auto_threshold']}")
+    try:
+        t = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True,
+                           text=True, timeout=3).stdout
+        n = int(t.split("=")[1], 16)
+        if n & 0x1:
+            add("Power", "too low right now. Use a stronger power supply or cable", False)
+        elif n & 0x10000:
+            add("Power", "dropped too low since start-up. Video may stutter", False)
+        else:
+            add("Power", "OK", True)
+        if n & 0x4:
+            add("Speed", "slowed down right now (heat or power)", False)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        pass
+    try:
+        c = int(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
+        add("Temperature", f"{c:.0f} °C", c < 75)
+    except (OSError, ValueError):
+        pass
+    try:
+        out = subprocess.run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active"],
+                             capture_output=True, text=True, timeout=3).stdout
+        wifi = [l.rsplit(":", 1)[0] for l in out.splitlines() if l.endswith("wireless")]
+        if HOTSPOT in wifi:
+            add("Wi-Fi", "the Pi's own network (Camcorder)")
+        else:
+            add("Wi-Fi", wifi[0] if wifi else "not connected")
+        add("Own network", f"mode {rec.cfg.get('hotspot', 'off')}")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        add("Version", (PAGE.parent / "version").read_text().strip())
+    except OSError:
+        pass
+    return {"items": items, "log": list(LOG)[-40:]}
 
 
 class Web(BaseHTTPRequestHandler):
@@ -473,8 +629,11 @@ class Web(BaseHTTPRequestHandler):
             elif path == "/api/hotspot":   # lets the phone app learn the Pi's network
                 info = hotspot_info()
                 self.reply(200 if info else 404, info or {"error": "No hotspot set up"})
+            elif path == "/api/diagnostics":
+                self.reply(200, diagnostics(rec))
             elif path == "/api/settings":
-                self.reply(200, {**{k: rec.cfg[k] for k in ("standard", "input", "aspect")},
+                self.reply(200, {**{k: rec.cfg[k] for k in ("standard", "input", "aspect",
+                                                         "auto_record")},
                                  "inputs": list_inputs()})
             elif path == "/preview.jpg":
                 rec.preview.wanted = time.monotonic()
@@ -572,12 +731,17 @@ class Web(BaseHTTPRequestHandler):
                 subprocess.Popen(["systemctl", "poweroff"])
                 return
             new = json.loads(body)
-            ok = {"standard": r"PAL|NTSC", "aspect": r"4:3|16:9", "input": r"\d"}
+            ok = {"standard": r"PAL|NTSC", "aspect": r"4:3|16:9", "input": r"\d",
+                  "auto_record": r"on|off"}
             if not isinstance(new, dict) or not all(
                     k in ok and re.fullmatch(ok[k], str(v)) for k, v in new.items()):
                 return self.reply(400, {"error": "Invalid setting"})
             save_conf(rec.cfg, {k: str(v) for k, v in new.items()})
-            rec.preview.stop()
+            if "auto_record" in new:
+                rec.auto_blocked = False
+                log("automatic recording", new["auto_record"])
+            else:
+                rec.preview.stop()
             self.reply(200, {})
         except ValueError:
             self.reply(400, {"error": "Invalid setting"})

@@ -44,6 +44,15 @@ select{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-h
 .plain{background:var(--panel);border:0;border-radius:10px;min-height:50px;width:100%;padding:0 14px}
 .note{color:var(--dim);font-size:15px;padding:14px}
 .links{display:flex}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:var(--dim);flex:none}
+.dot.ok{background:#5ec27a}.dot.bad{background:var(--rec)}
+.drow{display:flex;align-items:baseline;gap:4px;padding:10px 14px}
+.drow+.drow{border-top:1px solid var(--line)}
+.drow b{font-weight:600;min-width:128px}
+.drow span{color:var(--dim);overflow-wrap:anywhere}
+pre{background:#0b0d0f;border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;color:var(--dim)}
+#diagbox h2{margin-top:16px}
+#diagbox .plain{margin-top:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -67,9 +76,21 @@ select{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-h
   <label class="row">Camcorder type<select data-key="standard"><option value="PAL">PAL (Europe)</option><option value="NTSC">NTSC (US, Japan)</option></select></label>
   <label class="row">Connection<select data-key="input"></select></label>
   <label class="row">Picture shape<select data-key="aspect"><option>4:3</option><option>16:9</option></select></label>
+  <label class="row">Start recording<select data-key="auto_record"><option value="off">By hand</option><option value="on">Automatically</option></select></label>
  </div>
+ <p class="note" style="padding:8px 2px 0">Automatically: it records whenever the camcorder is on and stops when it's switched off.</p>
 </section>
 <section id="off"><button class="plain" id="power">Turn off the Pi</button></section>
+<section id="diag">
+ <button class="plain" id="diagbtn" aria-expanded="false" aria-controls="diagbox">Show diagnostics</button>
+ <div id="diagbox" hidden>
+  <h2 style="margin-top:16px">Diagnostics</h2>
+  <div class="panel" id="diagitems"><p class="note">Checking…</p></div>
+  <h2>Log</h2>
+  <pre id="diaglog"></pre>
+  <button class="plain" id="copydiag">Copy diagnostics</button>
+ </div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -94,7 +115,7 @@ function show(s){
   if(on) say(s.file+(s.minutes_left!=null?', about '+s.minutes_left+' min of space left':''));
   else if(state==='saving') say('Saving the video. Do not unplug the USB stick.');
   else if(s.message) say(s.message[0].toUpperCase()+s.message.slice(1),true);
-  else say(idle?'Ready':'');
+  else say(idle?(s.auto?'Ready. Records automatically when there\'s a picture':'Ready'):'');
   if(idle&&(!was||was==='saving'||was==='starting')) loadFiles();
 }
 async function poll(){
@@ -153,6 +174,39 @@ $('power').onclick=async()=>{
   catch(e){ say(e.message,true); }
 };
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&(state==='ready'||state==='error')){ loadFiles(); loadSettings(); } });
+let diagOn=false,diagText='';
+try{ diagOn=localStorage.getItem('diag')==='1'; }catch(e){}
+function showDiag(on){
+  diagOn=on; $('diagbox').hidden=!on; $('diagbtn').textContent=on?'Hide diagnostics':'Show diagnostics';
+  $('diagbtn').setAttribute('aria-expanded',on); try{ localStorage.setItem('diag',on?'1':'0'); }catch(e){}
+  if(on) loadDiag();
+}
+async function loadDiag(){
+  try{
+    const d=await api('diagnostics');
+    $('diagitems').replaceChildren(...d.items.map(i=>{
+      const row=document.createElement('div'),dot=document.createElement('i'),b=document.createElement('b'),sp=document.createElement('span');
+      row.className='drow'; dot.className='dot'+(i.ok===true?' ok':i.ok===false?' bad':''); b.textContent=i.label; sp.textContent=i.value;
+      row.append(dot,b,sp); return row;
+    }));
+    $('diaglog').textContent=d.log.length?d.log.join('\n'):'Nothing logged yet';
+    $('diaglog').scrollTop=$('diaglog').scrollHeight;
+    diagText=d.items.map(i=>i.label+': '+i.value).join('\n')+'\n\nLog:\n'+d.log.join('\n');
+  }catch(e){ $('diagitems').innerHTML='<p class="note">Cannot reach the recorder.</p>'; }
+}
+async function diagLoop(){ while(!off){ if(diagOn&&!document.hidden) await loadDiag(); await wait(3000); } }
+$('diagbtn').onclick=()=>showDiag(!diagOn);
+$('copydiag').onclick=async()=>{
+  let ok=false;
+  try{ await navigator.clipboard.writeText(diagText); ok=true; }catch(e){
+    const t=document.createElement('textarea'); t.value=diagText; t.setAttribute('readonly','');
+    t.style.position='fixed'; t.style.opacity='0'; document.body.append(t); t.select();
+    try{ ok=document.execCommand('copy'); }catch(x){} t.remove();
+  }
+  $('copydiag').textContent=ok?'Copied':'Select the text above to copy it';
+  setTimeout(()=>$('copydiag').textContent='Copy diagnostics',2000);
+};
+showDiag(diagOn); diagLoop();
 poll(); picture(); loadSettings();
 </script>
 </body>

@@ -18,6 +18,8 @@ sudo systemctl restart camcorder
 | `preset` | `superfast` | Change to `ultrafast` if recordings stutter |
 | `button_gpio`, `led_gpio` | `17`, `27` | Pins for the button and LED |
 | `hotspot` | `auto` / `always` / `off` | When the Pi makes its own Wi-Fi |
+| `auto_record` | `off` / `on` | Record whenever the camcorder sends a picture |
+| `auto_threshold` | `6` | How much detail counts as a picture. The dongle's blue or black "no signal" screen scores close to 0. Diagnostics shows the current level |
 
 ## The Pi's own Wi-Fi
 
