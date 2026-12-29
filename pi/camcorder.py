@@ -374,7 +374,10 @@ class Recorder:
                 s["free"] = free
                 size = self.file.stat().st_size
                 if s["seconds"] > 20 and size:
-                    s["minutes_left"] = int((free - MIN_FREE) / (size / s["seconds"]) / 60)
+                    # a still or dark picture compresses to almost nothing, so assume
+                    # at least 300 KB/s (typical for camcorder video) to stay realistic
+                    rate = max(size / s["seconds"], 300_000)
+                    s["minutes_left"] = max(0, int((free - MIN_FREE) / rate / 60))
             except OSError:
                 pass
         return s

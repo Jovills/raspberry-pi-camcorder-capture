@@ -137,6 +137,11 @@ async function api(path,body){
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const gb=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
 const clock=s=>[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
+function spaceLeft(m){
+  if(m>=1440) return 'more than 24 h of space left';
+  if(m>=90) return 'about '+Math.floor(m/60)+' h '+(m%60)+' min of space left';
+  return 'about '+m+' min of space left';
+}
 function say(t,bad){ if($('status').textContent!==t)$('status').textContent=t; $('status').className=bad?'bad':''; }
 function show(s){
   const was=state; state=s.state;
@@ -146,7 +151,7 @@ function show(s){
   $('shutter').classList.toggle('on',on); $('shutter').disabled=busy||!!pending;
   $('label').textContent=on?'Stop':state==='saving'?'Saving':state==='starting'?'Starting':'Record';
   $('lib').hidden=$('set').hidden=$('off').hidden=$('wifi').hidden=!idle;
-  if(on) say(s.file+(s.minutes_left!=null?', about '+s.minutes_left+' min of space left':''));
+  if(on) say(s.file+(s.minutes_left!=null?', '+spaceLeft(s.minutes_left):''));
   else if(state==='saving') say('Saving the video. Do not unplug the USB stick.');
   else if(s.message) say(s.message[0].toUpperCase()+s.message.slice(1),true);
   else say(idle?(s.auto?'Ready. Records automatically when there\'s a picture':'Ready'):'');

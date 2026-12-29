@@ -18,10 +18,23 @@ From a computer: `sudo camcorder check`, and the live log with
 - Try the other connection (input) on the phone page: composite vs S-Video.
 - Check that the camcorder is in Camera mode and switched on.
 
+**The picture format says 720x480, but your camcorder is European (PAL)**
+- Set **Camcorder type** to **PAL** on the phone page. The picture format should then
+  say `720x576`.
+- To see which sizes your dongle offers: `v4l2-ctl -d /dev/video0 --list-formats-ext`.
+
 **No sound**
 - With S-Video you still need the red and white audio plugs.
 - `sudo camcorder check` should show a sound device. If not, the dongle may
   have no sound input.
+
+**Power**
+- Diagnostics shows **Power**. Or run `vcgencmd get_throttled`: `throttled=0x0` is fine.
+- `0x50000` means the power dropped too low at some point since start-up, and the Pi
+  slowed itself down. Plugging something in while it runs can cause one dip. If it
+  comes back after a recording, use a stronger supply: the official Raspberry Pi power
+  supply at home, or a 5 V / 3 A power bank with a short, thick cable.
+- `journalctl -k | grep -i voltage` shows when it happened.
 
 **The video stutters or drops frames**
 - Set `preset = ultrafast` in `/etc/camcorder.conf`, then
@@ -47,6 +60,16 @@ From a computer: `sudo camcorder check`, and the live log with
   `auto_threshold` in `/etc/camcorder.conf` to a number between the two, then
   `sudo systemctl restart camcorder`.
 - A very dark or covered lens can look like "no picture". Open the lens cover.
+
+**The Photos button on the iPhone doesn't work**
+- The shortcut must be called exactly `Camcorder to Photos`.
+- Its **Get Contents of URL** action must use **Shortcut Input** as the URL.
+- The first time, allow it to connect to the Pi and to add to Photos.
+- Very long recordings can be too big for Shortcuts. Copy those from the USB stick.
+
+**My phone can't join the Camcorder Wi-Fi**
+- At home the network is off. Turn it on for 10 minutes from the phone page
+  (**Camcorder Wi-Fi → Turn on Camcorder Wi-Fi for 10 minutes**), then scan the code.
 
 **Something else**
 Open an issue and paste what **Copy diagnostics** gives you.

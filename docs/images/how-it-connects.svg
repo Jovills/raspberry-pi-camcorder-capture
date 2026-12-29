@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>How it connects: camcorder, capture dongle, Raspberry Pi 4 and USB stick, with a phone, power bank and optional button or remote</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6e7781"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="980" height="390" rx="18" fill="#ffffff"/>
+
+  <!-- signal chain -->
+  <g stroke-width="1.5">
+    <rect x="20" y="50" width="170" height="86" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="262" y="50" width="170" height="86" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="504" y="44" width="200" height="98" rx="12" fill="#fff1ee" stroke="#f0442e"/>
+    <rect x="776" y="50" width="184" height="86" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+  </g>
+  <g fill="#1f2328" font-size="17" font-weight="600" text-anchor="middle">
+    <text x="105" y="86">Camcorder</text>
+    <text x="347" y="86">Capture dongle</text>
+    <text x="604" y="80">Raspberry Pi 4</text>
+    <text x="868" y="86">USB stick</text>
+  </g>
+  <g fill="#57606a" font-size="13.5" text-anchor="middle">
+    <text x="105" y="110">AV or S-Video out</text>
+    <text x="347" y="110">USB "UVC" or STK1160</text>
+    <text x="604" y="104">records MP4 video</text>
+    <text x="604" y="123">and serves the phone page</text>
+    <text x="868" y="110">CAMCORDER folder</text>
+  </g>
+  <g stroke="#6e7781" stroke-width="2" fill="none" marker-end="url(#a)">
+    <line x1="192" y1="93" x2="258" y2="93"/>
+    <line x1="434" y1="93" x2="500" y2="93"/>
+    <line x1="706" y1="93" x2="772" y2="93"/>
+  </g>
+  <g fill="#57606a" font-size="12.5" text-anchor="middle">
+    <text x="226" y="82">cable</text>
+    <text x="468" y="82">USB</text>
+    <text x="740" y="82">USB</text>
+  </g>
+
+  <!-- around the Pi -->
+  <g stroke-width="1.5">
+    <rect x="258" y="262" width="196" height="86" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="506" y="262" width="196" height="86" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="754" y="262" width="206" height="86" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+  </g>
+  <g fill="#1f2328" font-size="17" font-weight="600" text-anchor="middle">
+    <text x="356" y="298">Phone or computer</text>
+    <text x="604" y="298">Power bank</text>
+    <text x="857" y="298">Button or remote</text>
+  </g>
+  <g fill="#57606a" font-size="13.5" text-anchor="middle">
+    <text x="356" y="322">web page, no app needed</text>
+    <text x="604" y="322">5 V / 3 A, USB-C</text>
+    <text x="857" y="322">optional</text>
+  </g>
+  <g stroke="#6e7781" stroke-width="2" fill="none">
+    <line x1="380" y1="258" x2="548" y2="146" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="604" y1="258" x2="604" y2="146" marker-end="url(#a)"/>
+    <line x1="830" y1="258" x2="662" y2="146" marker-end="url(#a)"/>
+  </g>
+  <g font-size="12.5" text-anchor="middle">
+    <rect x="352" y="186" width="150" height="40" rx="8" fill="#ffffff"/>
+    <text x="427" y="202" fill="#57606a">Wi-Fi: home, or the</text>
+    <text x="427" y="219" fill="#57606a">Pi's own outdoors</text>
+    <rect x="612" y="196" width="56" height="20" rx="6" fill="#ffffff"/>
+    <text x="640" y="211" fill="#57606a">power</text>
+    <rect x="724" y="186" width="148" height="40" rx="8" fill="#ffffff"/>
+    <text x="798" y="202" fill="#57606a">GPIO pins, USB</text>
+    <text x="798" y="219" fill="#57606a">or Bluetooth</text>
+  </g>
+</svg>
