@@ -48,16 +48,16 @@ is free: no app store, no account and no internet needed.
 
 ## Status
 
-**Tested on a real setup:** a Raspberry Pi 4 with a Sony Handycam and a UVC
-("USB video") capture dongle. Recording to the USB stick, the phone page, joining the
-Pi's own Wi-Fi with the QR code, and downloading videos on an iPhone all work.
+**Tested on a real setup:** a **Raspberry Pi 4 Model B** with a **Sony DCR-TRV60E**
+camcorder and a UVC ("USB video") capture dongle. Recording to the USB stick, the
+live picture and controls on the phone page, joining the Pi's own Wi-Fi with the QR
+code, downloading videos on an iPhone, and the network folder on Windows all work.
 
 **Not yet tried on real hardware:** automatic recording, split recordings, the
 sound meter, the photo button, the date stamp, the clock from the phone, thumbnails
-and renaming, the network folder, the update button, the iPhone Photos button, the
-push button and LED, keypads and Bluetooth remotes, and the printed case. They have
-been tested with a simulated camcorder (and the network folder with a real Samba
-client). Please
+and renaming, the update button, the iPhone Photos button, the push button and LED,
+keypads and Bluetooth remotes, and the printed case. They have
+been tested with a simulated camcorder. Please
 [open an issue](https://github.com/Jovills/raspberry-pi-camcorder-capture/issues)
 with what works for you and what doesn't.
 
