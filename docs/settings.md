@@ -19,6 +19,8 @@ sudo systemctl restart camcorder
 | `button_gpio`, `led_gpio` | `17`, `27` | Pins for the button and LED |
 | `hotspot` | `auto` / `always` / `off` | When the Pi makes its own Wi-Fi |
 | `auto_record` | `off` / `on` | Record whenever the camcorder sends a picture |
+| `split` | `off` / `5` / `10` / `15` / `30` | Start a new file every so many minutes, with nothing lost in between |
+| `date_stamp` | `off` / `on` | Date and time in the corner of the video and photos |
 | `auto_threshold` | `6` | How much detail counts as a picture. The dongle's blue or black "no signal" screen scores close to 0. Diagnostics shows the current level |
 
 ## The Pi's own Wi-Fi
@@ -49,6 +51,15 @@ exit
 ```
 
 It reconnects by itself after that. `sudo camcorder check` lists connected remotes.
+
+## Network folder
+
+```
+sudo camcorder share     show the address, user name and password
+```
+
+The folder is read-only and has its own user, `camcorder`, with a password made on
+your Pi when you install. It's stored in `/etc/camcorder-share.conf`.
 
 ## Commands
 

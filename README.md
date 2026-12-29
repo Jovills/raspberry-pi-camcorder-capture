@@ -22,15 +22,24 @@ is free: no app store, no account and no internet needed.
 - **Records** the camcorder's AV or S-Video output to MP4 (H.264, 720×576 at 25 fps
   for PAL, 720×480 at 30 fps for NTSC), into a **CAMCORDER** folder on any USB stick.
   Your other files on the stick are left alone.
-- **Phone page** at `http://raspberrypi.local`: live picture, record button with timer
-  and space left, your recordings (play, download, or save straight to Photos on an
-  iPhone), settings, and turning the Pi off. Add it to your home screen and it opens
-  like an app.
+- **Phone page** at `http://raspberrypi.local`: live picture, a **sound meter**, the
+  record button with a **photo button** beside it, your recordings with **thumbnails**
+  (play, download, rename, or save straight to Photos on an iPhone), settings, and
+  turning the Pi off. Add it to your home screen and it opens like an app.
+- **The right date, even outdoors**: the Pi takes the time from your phone when you
+  open the page, and names files by date, like `2026-12-29_14-05-09.mp4`.
 - **Automatic recording**: records whenever the camcorder sends a picture and saves
   when you switch the camcorder off, just like a camcorder with a tape.
+- **Split recordings** (optional): a new file every 5, 10, 15 or 30 minutes, with
+  nothing lost in between, so files stay small.
+- **Retro date stamp** (optional): the date and time in the corner of the video,
+  like an old Handycam.
 - **Works outdoors**: if there's no known Wi-Fi, the Pi starts its own network,
   **Camcorder**. Your phone joins it by scanning a QR code once.
-- **Diagnostics** on the phone page: dongle, picture format, sound, USB stick,
+- **Network folder**: open the recordings from Windows or a Mac over Wi-Fi, at
+  `\\raspberrypi.local\camcorder`, without unplugging the stick.
+- **Update button**: get the newest version from GitHub straight from the phone page.
+- **Diagnostics** on the phone page: dongle, picture format, sound, USB stick, clock,
   power, temperature, Wi-Fi and the log, with one button to copy it all.
 - **Buttons and remotes**: a push button and LED on the Pi's pins (no soldering),
   any USB keypad, or a Bluetooth phone-camera remote.
@@ -43,9 +52,12 @@ is free: no app store, no account and no internet needed.
 ("USB video") capture dongle. Recording to the USB stick, the phone page, joining the
 Pi's own Wi-Fi with the QR code, and downloading videos on an iPhone all work.
 
-**Not yet tried on real hardware:** automatic recording, the iPhone Photos button,
-the push button and LED, keypads and Bluetooth remotes, and the printed case. They
-have been tested with simulated hardware. Please
+**Not yet tried on real hardware:** automatic recording, split recordings, the
+sound meter, the photo button, the date stamp, the clock from the phone, thumbnails
+and renaming, the network folder, the update button, the iPhone Photos button, the
+push button and LED, keypads and Bluetooth remotes, and the printed case. They have
+been tested with a simulated camcorder (and the network folder with a real Samba
+client). Please
 [open an issue](https://github.com/Jovills/raspberry-pi-camcorder-capture/issues)
 with what works for you and what doesn't.
 
@@ -125,7 +137,8 @@ sudo bash install.sh
 It takes a few minutes. At the end it shows what the recorder can see (the dongle
 and USB stick, if they're plugged in) and the password of the Pi's own Wi-Fi.
 
-**To update later:**
+**To update later:** on the phone page, under **Updates**, tap **Check**, then
+**Update now**. Or from the command line:
 
 ```
 cd ~/raspberry-pi-camcorder-capture
@@ -187,16 +200,30 @@ Japanese ones.
 <p align="center">
   <img src="docs/images/phone-page.png" alt="The phone page: live picture with record button and recordings, the timer while recording, and the diagnostics panel" width="820">
 </p>
-<p align="center"><sub>Screenshots from a test setup, with colour bars in place of a camcorder picture.</sub></p>
+<p align="center"><sub>Screenshots from a test setup, with a test picture in place of a camcorder.</sub></p>
 
 Use any of these; they all work at the same time.
 
 **Phone:** open **http://raspberrypi.local** in Safari or Chrome, on the same Wi-Fi as
 the Pi. Tap Share → **Add to Home Screen** so it opens like an app.
 
+- The **L** and **R** bars under the picture show the sound. If they stay empty, check
+  the red and white plugs.
+- The **photo button** next to the record button saves the current picture as a photo,
+  also while recording.
+- Opening the page sets the Pi's clock and time zone from your phone, so files get
+  the right date even with no internet.
+
 **Outdoors:** switch the Pi on and wait about a minute. It finds no known Wi-Fi and
 starts the **Camcorder** network, and your phone joins it by itself. Open the same
 address. If it doesn't load there, use **http://10.42.0.1**.
+
+**Settings worth knowing** (on the phone page, under Settings):
+
+- **Split recordings:** a new file every 5, 10, 15 or 30 minutes, with nothing lost in
+  between. Smaller files are easier to save to an iPhone, and a power cut loses less.
+- **Date stamp:** puts the date and time in the corner of the video and photos, like an
+  old camcorder. It's burned into the picture, so it can't be removed afterwards.
 
 **Automatic, like a camcorder:** on the phone page, under Settings, set
 **Start recording** to **Automatically**. It then records whenever the camcorder is
@@ -218,11 +245,21 @@ see [Settings](docs/settings.md#bluetooth-remote).
 
 ## 8. Get the videos
 
-**USB stick:** wait until the page says **Ready** (or the LED winks), then unplug the
-stick and plug it into your computer. The videos are in the **CAMCORDER** folder,
-named `CAM_0001.mp4`, `CAM_0002.mp4` and so on.
+**Network folder (easiest on a computer):** on a computer on the same Wi-Fi, open
+File Explorer and type `\\raspberrypi.local\camcorder` into the address bar (on a Mac:
+Finder → Go → Connect to Server → `smb://raspberrypi.local/camcorder`). Sign in with
+the user name and password from the phone page (**Network folder → Show address and
+password**) and tick **Remember my credentials**. The folder is read-only, so nothing
+can be deleted from the computer. If the name doesn't work, use the IP address the page
+shows, like `\\192.168.1.23\camcorder`.
 
-**Phone page:** each recording has **Play** and **Download**.
+**USB stick:** wait until the page says **Ready** (or the LED winks), then unplug the
+stick and plug it into your computer. The videos are in the **CAMCORDER** folder.
+They're named by date and time, like `2026-12-29_14-05-09.mp4`. If the Pi didn't know
+the time (no internet and the page wasn't opened), they're numbered instead:
+`CAM_0001.mp4`, `CAM_0002.mp4` and so on. Photos are `.jpg` files in the same folder.
+
+**Phone page:** tap a recording or photo to **Play**, **Download** or **Rename** it.
 
 **Straight into Photos on an iPhone:** Safari can only download to the Files app, so
 on an iPhone each recording also has a **Photos** button. It uses a small shortcut in
@@ -282,8 +319,15 @@ care about.
   picture and sound, turns the interlaced video into 25 frames per second (30 for
   NTSC) and encodes it as H.264. Recordings are written as MKV and turned into MP4
   when you stop, so a power cut loses only the last few seconds.
+- When a recording is split, ffmpeg's segment muxer cuts it into parts at keyframes, so
+  nothing is lost between parts. Each finished part becomes MP4 while recording goes on.
+- The same ffmpeg also writes the live picture, a full-size frame for the photo button,
+  and a low-rate copy of the sound for the meter.
 - It serves the phone page (`pi/web/`) on port 80, and handles the button, LED,
   keypads, automatic recording and the Pi's own Wi-Fi (through NetworkManager).
+- The USB stick stays mounted **read-only** at `/media/camcorder` while idle, so it's
+  safe to pull out and the network folder (Samba) can see it. It's writable only while
+  recording, taking a photo or renaming a file.
 - Automatic recording measures how much detail the live picture has. The dongle's
   blank "no signal" screen scores close to 0; a camcorder picture scores far higher.
 

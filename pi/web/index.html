@@ -12,12 +12,12 @@
 <meta name="theme-color" content="#14171a">
 <title>Camcorder</title>
 <style>
-:root{--bg:#14171a;--panel:#1f2428;--line:#343b41;--text:#eef1f2;--dim:#a3adb4;--rec:#f0442e;color-scheme:dark}
+:root{--bg:#14171a;--panel:#1f2428;--line:#343b41;--text:#eef1f2;--dim:#a3adb4;--rec:#f0442e;--link:#8fcbff;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,system-ui,sans-serif;max-width:560px;margin:auto;
  padding:max(12px,env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
-button,select{font:inherit;color:inherit;touch-action:manipulation}
+button,select,input{font:inherit;color:inherit;touch-action:manipulation}
 #finder{position:relative;aspect-ratio:4/3;background:#000;border-radius:10px;overflow:hidden;margin:0 -4px}
 #finder.wide{aspect-ratio:16/9}
 #finder img{width:100%;height:100%;display:block;object-fit:fill}
@@ -25,25 +25,50 @@ button,select{font:inherit;color:inherit;touch-action:manipulation}
 #osd{position:absolute;inset:12px 14px auto;display:flex;justify-content:space-between;font:600 17px ui-monospace,Menlo,monospace;
  font-variant-numeric:tabular-nums;text-shadow:0 0 3px #000,0 1px 2px #000}
 #osd i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--rec);margin-right:7px}
-#status{text-align:center;min-height:48px;padding:12px 0 0;color:var(--dim)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+#flash.on{opacity:.75;transition:none}
+#meter{display:grid;grid-template-columns:12px 1fr;gap:4px 8px;align-items:center;margin:10px 0 0;font:600 11px ui-monospace,Menlo,monospace;color:var(--dim)}
+.bar{height:6px;border-radius:3px;overflow:hidden;background:linear-gradient(90deg,#5ec27a 0 72%,#e7c04b 72% 88%,var(--rec) 88%)}
+.bar i{display:block;float:right;height:100%;width:100%;background:#2a3036;transition:width .12s linear}
+#mnote{grid-column:2;font:13px -apple-system,system-ui,sans-serif;color:#f3c07a;min-height:0}
+#status{text-align:center;min-height:44px;padding:10px 0 0;color:var(--dim)}
 #status.bad{color:#ffab9e}
-#shutter{display:block;width:92px;height:92px;margin:14px auto 8px;border-radius:50%;border:4px solid var(--text);background:none;padding:7px}
+#controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;margin:8px 0 22px}
+#shutter{display:block;width:92px;height:92px;margin:6px auto 8px;border-radius:50%;border:4px solid var(--text);background:none;padding:7px}
 #shutter span{display:block;width:100%;height:100%;border-radius:50%;background:var(--rec);transition:.18s}
 #shutter.on span{border-radius:9px;transform:scale(.55)}
-#shutter:disabled{opacity:.35}
-#label{text-align:center;font-weight:600;margin-bottom:26px}
+#shutter:disabled,#snap:disabled{opacity:.35}
+#label{text-align:center;font-weight:600}
+.side{justify-self:center;text-align:center;margin-top:24px}
+#snap{width:58px;height:58px;border-radius:50%;border:3px solid var(--text);background:none;display:grid;place-items:center;padding:0}
+#snap svg{width:26px;height:26px}
+.side p{font-size:14px;color:var(--dim);margin-top:6px}
 :focus-visible{outline:3px solid #7cc4ff;outline-offset:3px}
 h2{font-size:17px;margin:0 0 8px}
 section{margin-top:26px}
 .panel{background:var(--panel);border-radius:10px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:6px 14px}
 .row+.row{border-top:1px solid var(--line)}
-.row small{color:var(--dim);font-size:15px;display:block}
-.row a{color:#8fcbff;text-decoration:none;padding:11px 8px}
+.row small{color:var(--dim);font-size:15px}
 select{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;max-width:62%}
-.plain{background:var(--panel);border:0;border-radius:10px;min-height:50px;width:100%;padding:0 14px}
+.plain{background:var(--panel);border:0;border-radius:10px;min-height:50px;width:100%;padding:0 14px;margin-top:10px}
+.small{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px}
 .note{color:var(--dim);font-size:15px;padding:14px}
-.links{display:flex}
+.mono{font-family:ui-monospace,Menlo,monospace;color:var(--text)!important}
+.kv{padding:10px 14px}
+.kv+.kv{border-top:1px solid var(--line)}
+.kv b{display:block;font-size:14px;font-weight:500;color:var(--dim);margin-bottom:2px}
+.kv span{display:block;font-size:15px;overflow-wrap:anywhere}
+.item+.item{border-top:1px solid var(--line)}
+.head{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:8px 14px;background:none;border:0;text-align:left}
+.thumb{width:64px;height:48px;flex:none;border-radius:6px;background:#000 center/cover;object-fit:cover}
+.meta{flex:1;min-width:0}
+.meta b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta small{color:var(--dim);font-size:14px}
+.chev{color:var(--dim);transition:transform .15s}
+.head[aria-expanded=true] .chev{transform:rotate(90deg)}
+.acts{display:flex;flex-wrap:wrap;gap:0 2px;padding:0 6px 8px}
+.acts a,.acts button{color:var(--link);text-decoration:none;background:none;border:0;padding:10px 8px;min-height:44px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:var(--dim);flex:none}
 .dot.ok{background:#5ec27a}.dot.bad{background:var(--rec)}
 .drow{display:flex;align-items:baseline;gap:4px;padding:10px 14px}
@@ -52,9 +77,8 @@ select{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-h
 .drow span{color:var(--dim);overflow-wrap:anywhere}
 pre{background:#0b0d0f;border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;color:var(--dim)}
 #diagbox h2{margin-top:16px}
-#diagbox .plain{margin-top:10px}
 details.help{color:var(--dim);font-size:15px;margin-top:8px}
-details.help summary{color:#8fcbff;cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 2px}
+details.help summary{color:var(--link);cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 2px}
 details.help ol{margin:4px 0 0;padding:0 4px 0 22px}
 details.help li{margin:6px 0}
 details.help b{color:var(--text);font-weight:600}
@@ -68,10 +92,24 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
  <img id="pic" alt="Live picture from the camcorder" hidden>
  <div id="nopic">Waiting for a picture</div>
  <div id="osd"><span id="rec" hidden><i></i>REC</span><span id="time"></span></div>
+ <div id="flash"></div>
+</div>
+<div id="meter">
+ <span aria-hidden="true">L</span><div class="bar" aria-hidden="true"><i id="ml"></i></div>
+ <span aria-hidden="true">R</span><div class="bar" aria-hidden="true"><i id="mr"></i></div>
+ <span id="mnote" role="status"></span>
 </div>
 <p id="status" role="status"></p>
-<button id="shutter" aria-labelledby="label" disabled><span></span></button>
-<p id="label">Record</p>
+<div id="controls">
+ <span></span>
+ <div><button id="shutter" aria-labelledby="label" disabled><span></span></button><p id="label">Record</p></div>
+ <div class="side">
+  <button id="snap" aria-label="Take a photo" disabled>
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.4h6.4L16.8 8H20v11H4z"/><circle cx="12" cy="13.2" r="3.6"/></svg>
+  </button>
+  <p aria-hidden="true">Photo</p>
+ </div>
+</div>
 <section id="lib">
  <h2>Recordings</h2>
  <div class="panel" id="files"><p class="note">Loading</p></div>
@@ -85,7 +123,7 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
    <li>Search for <b>Photo Album</b> (<b>fotoalbum</b> in Danish) and add <b>Save to Photo Album</b> below it.</li>
    <li>Tap <b>Done</b>.</li>
   </ol>
-  <p style="margin-top:8px">Now tap <b>Photos</b> next to a recording. The first time, allow the shortcut to connect to the Pi and to add to Photos. Very long recordings may be too big for it; copy those from the USB stick instead.</p>
+  <p style="margin-top:8px">Now tap a recording or photo, then <b>Photos</b>. The first time, allow the shortcut to connect to the Pi and to add to Photos. Very long recordings may be too big for it: turn on <b>Split recordings</b>, or copy them from the USB stick.</p>
  </details>
 </section>
 <section id="set">
@@ -95,8 +133,10 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
   <label class="row">Connection<select data-key="input"></select></label>
   <label class="row">Picture shape<select data-key="aspect"><option>4:3</option><option>16:9</option></select></label>
   <label class="row">Start recording<select data-key="auto_record"><option value="off">By hand</option><option value="on">Automatically</option></select></label>
+  <label class="row">Split recordings<select data-key="split"><option value="off">Off</option><option value="5">Every 5 min</option><option value="10">Every 10 min</option><option value="15">Every 15 min</option><option value="30">Every 30 min</option></select></label>
+  <label class="row">Date stamp<select data-key="date_stamp"><option value="off">Off</option><option value="on">On</option></select></label>
  </div>
- <p class="note" style="padding:8px 2px 0">Automatically: it records whenever the camcorder is on and stops when it's switched off.</p>
+ <p class="note" style="padding:8px 2px 0"><b>Automatically</b> records whenever the camcorder is on. <b>Split recordings</b> starts a new file every few minutes, with nothing lost in between, so files stay small. <b>Date stamp</b> puts the date and time in the corner of the video, like an old camcorder.</p>
 </section>
 <section id="wifi">
  <h2>Camcorder Wi-Fi</h2>
@@ -105,14 +145,36 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
   <div id="wifidetails" hidden style="padding:0 14px 14px">
    <img id="wifiqr" alt="QR code to join the Camcorder Wi-Fi" style="display:block;width:220px;max-width:100%;margin:0 auto 12px;background:#fff;border-radius:8px">
    <div class="drow" style="padding:6px 0"><b>Network</b><span id="wifissid"></span></div>
-   <div class="drow" style="padding:6px 0"><b>Password</b><span id="wifipass" style="font-family:ui-monospace,Menlo,monospace;color:var(--text)"></span></div>
+   <div class="drow" style="padding:6px 0"><b>Password</b><span id="wifipass" class="mono"></span></div>
    <p class="note" style="padding:8px 0 0">Your phone can only join while this network is on. Turn it on below, then scan the code with your phone's camera. Your phone remembers it after that.</p>
   </div>
   <p class="note" id="wifistate" role="status" hidden style="color:var(--text);border-top:1px solid var(--line)"></p>
  </div>
- <button class="plain" id="wifitry" hidden style="margin-top:10px">Turn on Camcorder Wi-Fi for 10 minutes</button>
- <button class="plain" id="wifiback" hidden style="margin-top:10px">Back to home Wi-Fi now</button>
- <button class="plain" id="wifibtn" style="margin-top:10px">Show password and QR code</button>
+ <button class="plain" id="wifitry" hidden>Turn on Camcorder Wi-Fi for 10 minutes</button>
+ <button class="plain" id="wifiback" hidden>Back to home Wi-Fi now</button>
+ <button class="plain" id="wifibtn">Show password and QR code</button>
+</section>
+<section id="share">
+ <h2>Network folder</h2>
+ <div class="panel">
+  <p class="note" id="shareinfo">Open your recordings from a computer on the same Wi-Fi, without unplugging the USB stick.</p>
+  <div id="sharedetails" hidden style="padding:0 0 4px">
+   <div class="kv"><b>Windows (File Explorer)</b><span id="sharewin" class="mono"></span><span id="sharewin2" class="mono"></span></div>
+   <div class="kv"><b>Mac (Finder → Go → Connect to Server)</b><span id="sharemac" class="mono"></span></div>
+   <div class="kv"><b>User name</b><span id="shareuser" class="mono"></span></div>
+   <div class="kv"><b>Password</b><span id="sharepass" class="mono"></span></div>
+   <p class="note">On Windows, type the address into File Explorer's address bar and sign in with the user name and password. Tick <b>Remember my credentials</b>. The folder is read-only, so nothing can be deleted from the computer.</p>
+  </div>
+ </div>
+ <button class="plain" id="sharebtn">Show address and password</button>
+</section>
+<section id="upd">
+ <h2>Updates</h2>
+ <div class="panel">
+  <div class="row"><span>Version <small id="ver"></small></span><button class="small" id="updcheck">Check</button></div>
+  <p class="note" id="updnote" role="status" hidden style="border-top:1px solid var(--line);white-space:pre-line"></p>
+ </div>
+ <button class="plain" id="updnow" hidden>Update now</button>
 </section>
 <section id="off"><button class="plain" id="power">Turn off the Pi</button></section>
 <section id="diag">
@@ -128,40 +190,47 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let state='',pending=0,off=false,fails=0;
-async function api(path,body){
+let state='',pending=0,off=false,fails=0,last={},notice='',noticeUntil=0,updating=false;
+async function api(path,body,ms=8000){
   const o=body===undefined?{}:{method:'POST',headers:{'X-Camcorder':'1'},body:JSON.stringify(body)};
-  const r=await fetch('/api/'+path,{...o,signal:AbortSignal.timeout(8000)});
+  const r=await fetch('/api/'+path,{...o,signal:AbortSignal.timeout(ms)});
   const j=await r.json(); if(!r.ok) throw Error(j.error); return j;
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const enc=encodeURIComponent;
 const gb=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
 const clock=s=>[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
+const when=t=>new Date(t*1000).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function spaceLeft(m){
   if(m>=1440) return 'more than 24 h of space left';
   if(m>=90) return 'about '+Math.floor(m/60)+' h '+(m%60)+' min of space left';
   return 'about '+m+' min of space left';
 }
 function say(t,bad){ if($('status').textContent!==t)$('status').textContent=t; $('status').className=bad?'bad':''; }
+function tell(t){ notice=t; noticeUntil=Date.now()+4000; say(t); }
 function show(s){
-  const was=state; state=s.state;
+  last=s; const was=state; state=s.state;
   const on=state==='recording',busy=state==='starting'||state==='saving',idle=!on&&!busy;
   if(pending&&(state!==was||Date.now()-pending>5000)) pending=0;
   $('rec').hidden=!on; $('time').textContent=on?clock(s.seconds):'';
   $('shutter').classList.toggle('on',on); $('shutter').disabled=busy||!!pending;
+  $('snap').disabled=busy||$('pic').hidden;
   $('label').textContent=on?'Stop':state==='saving'?'Saving':state==='starting'?'Starting':'Record';
-  $('lib').hidden=$('set').hidden=$('off').hidden=$('wifi').hidden=!idle;
-  if(on) say(s.file+(s.minutes_left!=null?', '+spaceLeft(s.minutes_left):''));
+  for(const id of ['lib','set','off','wifi','share','upd']) $(id).hidden=!idle;
+  if(Date.now()<noticeUntil) say(notice);
+  else if(on) say((s.file||'Recording')+(s.minutes_left!=null?', '+spaceLeft(s.minutes_left):''));
   else if(state==='saving') say('Saving the video. Do not unplug the USB stick.');
   else if(s.message) say(s.message[0].toUpperCase()+s.message.slice(1),true);
   else say(idle?(s.auto?'Ready. Records automatically when there\'s a picture':'Ready'):'');
   if(idle&&(!was||was==='saving'||was==='starting')) loadFiles();
+  if(!s.clock&&idle) sendClock();
+  $('ver').textContent=s.version||'';
   wifiUI(s.wifi);
 }
 async function poll(){
   while(!off){
     if(!document.hidden) try{ show(await api('status')); fails=0; }
-      catch(e){ if(++fails>1){ $('shutter').disabled=true;
+      catch(e){ if(++fails>1&&!updating){ $('shutter').disabled=$('snap').disabled=true;
         if(Date.now()<wifiBackAt) say('The Pi is on its own Wi-Fi now, so this page has paused. Scan the code with your phone. The Pi comes back at about '+hhmm(wifiBackAt)+'.');
         else say('Cannot reach the recorder. Check that your phone is on the same Wi-Fi.',true); } }
     await wait(700);
@@ -177,34 +246,67 @@ async function picture(){
       $('nopic').textContent='No picture yet. Check that the dongle is plugged in and the camcorder is on.'; await wait(900); }
   }
 }
+// Sound meter: left and right levels from -60 dB (empty) to 0 dB (full)
+let quietSince=0;
+async function meter(){
+  while(!off){
+    if(document.hidden){ await wait(500); continue; }
+    try{
+      const m=await api('level',undefined,3000), lv=m.levels||[-60,-60];
+      [$('ml'),$('mr')].forEach((el,i)=>el.style.width=(100-Math.max(0,Math.min(100,(lv[i]+60)/60*100)))+'%');
+      const quiet=m.levels&&Math.max(...lv)<-50;
+      quietSince=quiet?(quietSince||Date.now()):0;
+      $('mnote').textContent=m.audio===false?'The dongle has no sound input':
+        (quietSince&&Date.now()-quietSince>3000&&!$('pic').hidden)?'No sound. Check the red and white plugs':'';
+    }catch(e){}
+    await wait(200);
+  }
+}
+async function sendClock(){
+  if(Date.now()-(sendClock.at||0)<30000) return; sendClock.at=Date.now();
+  try{ await api('clock',{time:Date.now()/1000,tz:Intl.DateTimeFormat().resolvedOptions().timeZone}); }catch(e){}
+}
 const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 // Safari can only download to Files. An iOS shortcut can save straight to Photos.
 function toPhotos(name){
-  let u='shortcuts://x-callback-url/run-shortcut?name='+encodeURIComponent('Camcorder to Photos')+
-    '&input=text&text='+encodeURIComponent(location.origin+'/files/'+name);
+  let u='shortcuts://x-callback-url/run-shortcut?name='+enc('Camcorder to Photos')+
+    '&input=text&text='+enc(location.origin+'/files/'+enc(name));
   const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
-  if(!standalone) u+='&x-success='+encodeURIComponent(location.origin+'/');   // back to this page afterwards
+  if(!standalone) u+='&x-success='+enc(location.origin+'/');   // back to this page afterwards
   return u;
 }
 $('photohelp').hidden=!iOS;
+function el(tag,props,...kids){ const e=document.createElement(tag); Object.assign(e,props||{}); e.append(...kids); return e; }
 async function loadFiles(){
   const box=$('files');
-  const note=t=>{const p=document.createElement('p');p.className='note';p.textContent=t;box.replaceChildren(p)};
+  const note=t=>box.replaceChildren(el('p',{className:'note',textContent:t}));
   try{
     const {files,free}=await api('files');
     if(!files.length) return note('No recordings yet. '+gb(free)+' free.');
     box.replaceChildren(...files.map(f=>{
-      const row=document.createElement('div'),n=document.createElement('div'),l=document.createElement('div');
-      row.className='row'; l.className='links'; n.textContent=f.name.split('.')[0];
-      const sm=document.createElement('small'); sm.textContent=gb(f.size); n.append(sm);
-      const link=(t,q)=>{const a=document.createElement('a');a.textContent=t;a.href='/files/'+f.name+q;a.setAttribute('aria-label',t+' '+n.firstChild.data);l.append(a);return a};
-      if(f.name.endsWith('.mp4')) link('Play','').target='_blank';
-      if(iOS&&f.name.endsWith('.mp4')){
-        const a=link('Photos',''); a.href=toPhotos(f.name); a.setAttribute('aria-label','Save '+n.firstChild.data+' to Photos');
-      }
-      link('Download','?download'); row.append(n,l); return row;
+      const base=f.name.replace(/\.[^.]+$/,''), url='/files/'+enc(f.name);
+      const img=el('img',{className:'thumb',alt:'',loading:'lazy',src:'/thumbs/'+enc(f.name)});
+      img.onerror=()=>img.removeAttribute('src');
+      const kind=f.photo?'Photo':!f.finished?'Unfinished (MKV)':gb(f.size);
+      const head=el('button',{className:'head'},img,
+        el('span',{className:'meta'},el('b',{textContent:base}),el('small',{textContent:kind+' · '+when(f.time)})),
+        el('span',{className:'chev',textContent:'›'}));
+      head.setAttribute('aria-expanded','false');
+      const acts=el('div',{className:'acts',hidden:true});
+      const link=(t,href,label)=>{ const a=el('a',{textContent:t,href}); a.setAttribute('aria-label',label||t+' '+base); acts.append(a); return a; };
+      if(f.finished) link(f.photo?'Open':'Play',url).target='_blank';
+      if(iOS&&f.finished) link('Photos',toPhotos(f.name),'Save '+base+' to Photos');
+      link('Download',url+'?download');
+      const rn=el('button',{textContent:'Rename'}); rn.setAttribute('aria-label','Rename '+base);
+      rn.onclick=async()=>{
+        const to=prompt('New name for '+base,base); if(to===null||to.trim()===base) return;
+        try{ await api('rename',{name:f.name,to}); tell('Renamed to '+to.trim()); loadFiles(); }catch(e){ alert(e.message); }
+      };
+      acts.append(rn);
+      head.onclick=()=>{ const open=head.getAttribute('aria-expanded')!=='true'; head.setAttribute('aria-expanded',open); acts.hidden=!open; };
+      return el('div',{className:'item'},head,acts);
     }));
-    const p=document.createElement('p'); p.className='note'; p.style.borderTop='1px solid var(--line)'; p.textContent=gb(free)+' free'; box.append(p);
+    box.append(el('p',{className:'note',textContent:gb(free)+' free',style:'border-top:1px solid var(--line)'}));
   }catch(e){ note(e.message); }
 }
 async function loadSettings(){
@@ -223,12 +325,23 @@ $('shutter').onclick=async()=>{
   pending=Date.now(); $('shutter').disabled=true;
   try{ await api(state==='recording'?'stop':'start',{}); }catch(e){ pending=0; say(e.message,true); }
 };
+$('snap').onclick=async()=>{
+  $('snap').disabled=true;
+  try{
+    const r=await api('snapshot',{});
+    const f=$('flash'); f.classList.add('on'); requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove('on')));
+    tell('Photo saved: '+r.name);
+    if(state==='ready'||state==='error') loadFiles();
+  }catch(e){ tell(e.message); }
+  $('snap').disabled=false;
+};
 $('power').onclick=async()=>{
   if(!confirm('Turn off the Pi? You need to reconnect its power to start it again.')) return;
   try{ await api('shutdown',{}); off=true; document.querySelector('main').innerHTML='<p id="status">Turning off. Wait 10 seconds before you unplug the power.</p>'; }
   catch(e){ say(e.message,true); }
 };
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&(state==='ready'||state==='error')){ loadFiles(); loadSettings(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ sendClock.at=0; sendClock(); if(state==='ready'||state==='error'){ loadFiles(); loadSettings(); } } });
+// The Pi's own Wi-Fi
 let lastWifi=null,wifiBackAt=0;
 const hhmm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 function wifiUI(w){
@@ -274,6 +387,50 @@ $('wifibtn').onclick=async()=>{
     $('wifiqr').src='/wifi-qr.svg?'+Date.now(); box.hidden=false; $('wifibtn').textContent='Hide password'; wifiUI();
   }catch(e){ $('wifiinfo').textContent='The Pi has no Wi-Fi network of its own set up. Run: sudo camcorder hotspot auto'; }
 };
+// Network folder
+$('sharebtn').onclick=async()=>{
+  const box=$('sharedetails');
+  if(!box.hidden){ box.hidden=true; $('sharebtn').textContent='Show address and password'; return; }
+  try{
+    const s=await api('share');
+    $('sharewin').textContent='\\\\'+s.host+'.local\\'+s.share;
+    $('sharewin2').textContent=s.ips.length?'or \\\\'+s.ips[0]+'\\'+s.share:'';
+    $('sharemac').textContent='smb://'+s.host+'.local/'+s.share;
+    $('shareuser').textContent=s.user; $('sharepass').textContent=s.password;
+    if(!s.on) $('shareinfo').textContent='The file sharing service isn\'t running. Restart the Pi, or run: sudo systemctl restart smbd';
+    box.hidden=false; $('sharebtn').textContent='Hide password';
+  }catch(e){ $('shareinfo').textContent=e.message; }
+};
+// Updates
+function updNote(t){ $('updnote').hidden=!t; $('updnote').textContent=t; }
+$('updcheck').onclick=async()=>{
+  $('updcheck').disabled=true; updNote('Checking GitHub for a newer version…'); $('updnow').hidden=true;
+  try{
+    const u=await api('update',undefined,60000);
+    if(u.error) updNote(u.error);
+    else if(!u.behind) updNote('You have the newest version.');
+    else { updNote(u.behind+(u.behind>1?' updates':' update')+' available (newest: '+u.latest+').'); $('updnow').hidden=false; }
+  }catch(e){ updNote(e.message); }
+  $('updcheck').disabled=false;
+};
+$('updnow').onclick=async()=>{
+  if(!confirm('Update now? It takes a few minutes, and you can\'t record until it\'s done.')) return;
+  const from=last.version; $('updnow').hidden=true; $('updcheck').disabled=true;
+  try{ await api('update',{}); }catch(e){ updNote(e.message); $('updcheck').disabled=false; return; }
+  updating=true; updNote('Updating… This page reloads by itself when it\'s done.');
+  const until=Date.now()+15*60000;
+  while(Date.now()<until){
+    await wait(3000);
+    try{
+      const p=await api('update/progress',undefined,5000);
+      if(p.result===0&&!p.running&&p.version!==from){ updNote('Updated. Reloading…'); await wait(1500); location.reload(); return; }
+      if(p.result!=null&&p.result!==0){ updNote('The update didn\'t finish:\n'+p.log.join('\n')); break; }
+      updNote('Updating… '+(p.log[p.log.length-1]||''));
+    }catch(e){ updNote('Updating… the recorder is restarting.'); }
+  }
+  updating=false; $('updcheck').disabled=false;
+};
+// Diagnostics
 let diagOn=false,diagText='';
 try{ diagOn=localStorage.getItem('diag')==='1'; }catch(e){}
 function showDiag(on){
@@ -284,11 +441,8 @@ function showDiag(on){
 async function loadDiag(){
   try{
     const d=await api('diagnostics');
-    $('diagitems').replaceChildren(...d.items.map(i=>{
-      const row=document.createElement('div'),dot=document.createElement('i'),b=document.createElement('b'),sp=document.createElement('span');
-      row.className='drow'; dot.className='dot'+(i.ok===true?' ok':i.ok===false?' bad':''); b.textContent=i.label; sp.textContent=i.value;
-      row.append(dot,b,sp); return row;
-    }));
+    $('diagitems').replaceChildren(...d.items.map(i=>el('div',{className:'drow'},
+      el('i',{className:'dot'+(i.ok===true?' ok':i.ok===false?' bad':'')}),el('b',{textContent:i.label}),el('span',{textContent:i.value}))));
     $('diaglog').textContent=d.log.length?d.log.join('\n'):'Nothing logged yet';
     $('diaglog').scrollTop=$('diaglog').scrollHeight;
     diagText=d.items.map(i=>i.label+': '+i.value).join('\n')+'\n\nLog:\n'+d.log.join('\n');
@@ -307,7 +461,8 @@ $('copydiag').onclick=async()=>{
   setTimeout(()=>$('copydiag').textContent='Copy diagnostics',2000);
 };
 showDiag(diagOn); diagLoop();
-poll(); picture(); loadSettings();
+sendClock(); setInterval(()=>{ sendClock.at=0; sendClock(); },5*60000);
+poll(); picture(); meter(); loadSettings();
 </script>
 </body>
 </html>

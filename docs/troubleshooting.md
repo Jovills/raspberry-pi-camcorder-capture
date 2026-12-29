@@ -71,5 +71,28 @@ From a computer: `sudo camcorder check`, and the live log with
 - At home the network is off. Turn it on for 10 minutes from the phone page
   (**Camcorder Wi-Fi → Turn on Camcorder Wi-Fi for 10 minutes**), then scan the code.
 
+**Files are numbered (CAM_0001) instead of dated, or the date stamp is wrong**
+- The Pi has no clock battery. Without internet it takes the time from your phone when
+  you open the phone page. Open the page once after switching the Pi on.
+- Diagnostics shows **Clock** and where the time came from.
+
+**The network folder doesn't open on Windows**
+- Use the address with the IP from the phone page, like `\\192.168.1.23\camcorder`.
+- Sign in with the user name `camcorder` and the password from the phone page, not
+  your Pi's own password.
+- The computer must be on the same Wi-Fi as the Pi.
+- Check Diagnostics: **Network folder** should be green. If not, run
+  `sudo systemctl restart smbd`, or run the installer again.
+
+**The update button says it needs git clone, or can't reach GitHub**
+- Updating from the page only works if you installed with `git clone` (step 3).
+  Otherwise download the new version and run `sudo bash install.sh` again.
+- The Pi needs internet, so update at home, not on the Camcorder Wi-Fi.
+
+**The sound meter stays empty**
+- Check the red and white plugs, and that the camcorder isn't muted.
+- "The dongle has no sound input" means the dongle has no audio device; some cheap
+  ones only capture the picture.
+
 **Something else**
 Open an issue and paste what **Copy diagnostics** gives you.
