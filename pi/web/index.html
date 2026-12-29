@@ -236,14 +236,45 @@ async function poll(){
     await wait(700);
   }
 }
+// Live picture: one long stream from the Pi. Each frame is shown the moment it
+// arrives, instead of asking for a new picture and waiting every time
+function headerEnd(b){
+  for(let i=0;i+3<b.length;i++) if(b[i]===13&&b[i+1]===10&&b[i+2]===13&&b[i+3]===10) return i;
+  return -1;
+}
 async function picture(){
-  const img=$('pic');
+  const img=$('pic'), nopic=$('nopic');
+  let shown=null;
   while(!off){
     if(document.hidden){ await wait(500); continue; }
-    const next=new Image(); next.src='/preview.jpg?'+Date.now();
-    try{ await next.decode(); img.src=next.src; img.hidden=false; $('nopic').hidden=true; await wait(180); }
-    catch(e){ img.hidden=true; $('nopic').hidden=false;
-      $('nopic').textContent='No picture yet. Check that the dongle is plugged in and the camcorder is on.'; await wait(900); }
+    const ctl=new AbortController();
+    let last=Date.now(), got=false;
+    const dog=setInterval(()=>{ if(document.hidden||Date.now()-last>3000) ctl.abort(); },500);
+    try{
+      const r=await fetch('/stream.mjpg?'+Date.now(),{signal:ctl.signal,cache:'no-store'});
+      const rd=r.body.getReader();
+      let buf=new Uint8Array(0);
+      for(;;){
+        const {value,done}=await rd.read();
+        if(done) break;
+        const nb=new Uint8Array(buf.length+value.length); nb.set(buf); nb.set(value,buf.length); buf=nb;
+        for(;;){
+          const h=headerEnd(buf); if(h<0) break;
+          const m=/Content-Length: *(\d+)/i.exec(new TextDecoder().decode(buf.subarray(0,h)));
+          if(!m){ buf=buf.subarray(h+4); continue; }
+          const n=+m[1]; if(buf.length<h+4+n) break;
+          const u=URL.createObjectURL(new Blob([buf.slice(h+4,h+4+n)],{type:'image/jpeg'}));
+          buf=buf.subarray(h+4+n);
+          img.src=u; if(shown) URL.revokeObjectURL(shown); shown=u;
+          last=Date.now();
+          if(!got){ got=true; img.hidden=false; nopic.hidden=true; }
+        }
+      }
+    }catch(e){}
+    clearInterval(dog);
+    if(!got){ img.hidden=true; nopic.hidden=false;
+      nopic.textContent='No picture yet. Check that the dongle is plugged in and the camcorder is on.'; }
+    await wait(got?150:1000);
   }
 }
 // Sound meter: left and right levels from -60 dB (empty) to 0 dB (full)

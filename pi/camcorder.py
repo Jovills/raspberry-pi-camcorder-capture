@@ -295,10 +295,13 @@ def stamp_filter():
 
 # ---------------------------------------------------------------- ffmpeg commands
 
+LIVE_FPS = 12   # live picture on the phone; small frames keep it smooth over Wi-Fi
+
+
 def picture_sizes(cfg):
     """(live picture size, photo size), with square pixels."""
     wide = cfg["aspect"] == "16:9"
-    return ("640:360", "1024:576") if wide else ("480:360", "768:576")
+    return ("512:288", "1024:576") if wide else ("384:288", "768:576")
 
 
 def image_out(label, path, quality):
@@ -311,13 +314,20 @@ def meter_out():
     return ["-map", "1:a", "-ac", "2", "-ar", "8000", "-f", "s16le", "pipe:1"]
 
 
+def picture_fresh():
+    try:
+        return time.time() - PREVIEW.stat().st_mtime < 3
+    except OSError:
+        return False
+
+
 def preview_cmd(cfg, args, has_audio, stamp):
     small, big = picture_sizes(cfg)
     st = "," + stamp_filter() if stamp else ""
-    fc = (f"[0:v]split=2[a][b];[a]fps=5,scale={small},format=yuvj420p{st}[pv];"
+    fc = (f"[0:v]split=2[a][b];[a]fps={LIVE_FPS},scale={small},format=yuvj420p{st}[pv];"
           f"[b]bwdif=mode=send_frame,fps=2,scale={big},setsar=1,format=yuvj420p{st}[st]")
     cmd = ["ffmpeg", "-loglevel", "error", "-nostdin", *args, "-filter_complex", fc,
-           *image_out("[pv]", PREVIEW, 6), *image_out("[st]", STILL, 3)]
+           *image_out("[pv]", PREVIEW, 7), *image_out("[st]", STILL, 3)]
     return cmd + (meter_out() if has_audio else [])
 
 
@@ -330,7 +340,7 @@ def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp):
     st = "," + stamp_filter() if stamp else ""
     dar = cfg["aspect"].replace(":", "/")
     fc = (f"[0:v]bwdif=mode={mode},format=yuv420p{st},setdar={dar},split=3[rec][a][b];"
-          f"[a]fps=5,scale={small},format=yuvj420p[pv];"
+          f"[a]fps={LIVE_FPS},scale={small},format=yuvj420p[pv];"
           f"[b]fps=2,scale={big},setsar=1,format=yuvj420p[st]")
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostdin", *args,
            "-filter_complex", fc, "-map", "[rec]"]
@@ -345,7 +355,7 @@ def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp):
             "-segment_list", str(SEGLIST), "-segment_list_type", "csv"]
     cmd += ["-strftime", "1"] if start_number is None else \
         ["-segment_start_number", str(start_number)]
-    cmd += [pattern, *image_out("[pv]", PREVIEW, 6), *image_out("[st]", STILL, 3)]
+    cmd += [pattern, *image_out("[pv]", PREVIEW, 7), *image_out("[st]", STILL, 3)]
     return cmd + (meter_out() if has_audio else [])
 
 
@@ -1161,6 +1171,32 @@ class Web(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def stream(self):
+        """The live picture as one long MJPEG stream: each new frame is pushed the
+        moment ffmpeg writes it, with no asking and waiting per frame."""
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        last, quiet_since = None, time.monotonic()
+        while True:
+            self.rec.preview.wanted = time.monotonic()
+            try:
+                stamp = PREVIEW.stat().st_mtime_ns
+                data = PREVIEW.read_bytes() if stamp != last else None
+            except OSError:
+                stamp, data = None, None
+            if data:
+                last, quiet_since = stamp, time.monotonic()
+                self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                                 + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n")
+                self.wfile.flush()
+            elif time.monotonic() - quiet_since > 8:
+                return   # no picture: the page opens a new stream when one comes back
+            time.sleep(0.02)
+
     def library(self):
         """The recordings folder, only while idle so recording always comes first."""
         if not self.rec.idle():
@@ -1178,7 +1214,11 @@ class Web(BaseHTTPRequestHandler):
                 kind = "application/manifest+json" if path.endswith("json") else "image/png"
                 self.reply(200, (PAGE.parent / path[1:]).read_bytes(), kind)
             elif path == "/api/status":
-                self.reply(200, rec.status())
+                if query == "view":   # the page is open and showing the live picture
+                    rec.preview.wanted = time.monotonic()
+                self.reply(200, {**rec.status(), "live": picture_fresh()})
+            elif path == "/stream.mjpg":
+                self.stream()
             elif path == "/api/level":
                 self.reply(200, {"levels": rec.meter.now(), "audio": rec.has_audio})
             elif path == "/wifi-qr.svg":   # phones join the Pi's network by scanning this
