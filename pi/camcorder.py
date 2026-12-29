@@ -79,13 +79,50 @@ def log(*a):
         LOG.append(time.strftime("%H:%M:%S ") + msg)
 
 
+DAMAGED = collections.deque(maxlen=20000)   # times of frames the dongle sent incomplete
+DAMAGED_LOCK = threading.Lock()
+BAD_FRAME = re.compile(r"contains corrupted data|bytes, but \d+ were expected")
+
+
+def damaged(seconds=60):
+    """How many incomplete frames the dongle sent in the last minute. ffmpeg drops
+    them, so the video skips. It usually means too little power, or a busy USB bus."""
+    since = time.monotonic() - seconds
+    with DAMAGED_LOCK:
+        return sum(1 for t in DAMAGED if t >= since)
+
+
 def log_output(proc, prefix):
-    """Copy a program's error messages into the log."""
+    """Copy a program's error messages into the log. Damaged frames are counted
+    instead, and a message that keeps repeating is written once every 30 s."""
     def run():
+        last_bad, said, told = False, {}, 0.0
         for raw in proc.stderr:
             line = raw.decode("utf-8", "replace").strip()
-            if line and "deprecated pixel format" not in line:
-                log(prefix, line)
+            if not line or "deprecated pixel format" in line:
+                continue
+            now = time.monotonic()
+            m = re.search(r"Last message repeated (\d+) tim", line)
+            if BAD_FRAME.search(line) or (m and last_bad):
+                with DAMAGED_LOCK:
+                    DAMAGED.extend([now] * (int(m[1]) if m else 1))
+                last_bad = True
+                if not told:
+                    told = now
+                    log("the dongle is sending incomplete frames, which are left out of the "
+                        "video. Check the power supply")
+                elif now - told > 30:
+                    told = now
+                    log(f"{damaged(30)} incomplete frames from the dongle in the last 30 s")
+                continue
+            last_bad = False
+            if m:
+                continue
+            key = re.sub(r"0x[0-9a-f]+|\d+", "#", line)
+            if now - said.get(key, -99) < 30:
+                continue
+            said[key] = now
+            log(prefix, line)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -309,7 +346,7 @@ def pi_model():
 
 def light_mode(cfg):
     """Light mode saves work for a Raspberry Pi 3 or older: the Pi's hardware video
-    encoder where it has one, a cheaper deinterlacer, and a smaller, slower live picture."""
+    encoder where it has one, and a smaller, slower live picture."""
     mode = cfg.get("performance", "auto")
     if mode in ("light", "full"):
         return mode == "light"
@@ -374,10 +411,9 @@ def preview_cmd(cfg, args, has_audio, stamp):
     small, big = picture_sizes(cfg)
     st = "," + stamp_filter() if stamp else ""
     light = light_mode(cfg)
-    deint = "yadif=mode=send_frame" if light else "bwdif=mode=send_frame"
     fc = (f"[0:v]split=2[a][b];[a]fps={live_fps(cfg)},scale={small},format=yuvj420p{st}[pv];"
-          f"[b]fps={1 if light else 2},{deint},scale={big},setsar=1,format=yuvj420p{st}[st]")
-    cmd = ["ffmpeg", "-loglevel", "error", "-nostdin", *args, "-filter_complex", fc,
+          f"[b]fps={1 if light else 2},bwdif=mode=send_frame,scale={big},setsar=1,format=yuvj420p{st}[st]")
+    cmd = ["ffmpeg", "-loglevel", "warning", "-nostdin", *args, "-filter_complex", fc,
            *image_out("[pv]", PREVIEW, 7), *image_out("[st]", STILL, 3)]
     return cmd + (meter_out() if has_audio else [])
 
@@ -388,9 +424,10 @@ def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp, hw=F
     hw uses the Pi's hardware encoder, for light mode."""
     small, big = picture_sizes(cfg)
     light = light_mode(cfg)
-    # 25/30 fps keeps the camcorder look. "smooth" gives 50/60 fps, which light mode skips
+    # 25/30 fps keeps the camcorder look. "smooth" gives 50/60 fps, which light mode skips.
+    # bwdif also suits light mode: on a Pi it runs on the processor's NEON unit
     mode = "send_field" if cfg["motion"] == "smooth" and not light else "send_frame"
-    deint = f"yadif=mode={mode}" if light else f"bwdif=mode={mode}"
+    deint = f"bwdif=mode={mode}"
     st = "," + stamp_filter() if stamp else ""
     dar = cfg["aspect"].replace(":", "/")
     fc = (f"[0:v]{deint},format=yuv420p{st},setdar={dar},split=3[rec][a][b];"
@@ -823,6 +860,9 @@ class Recorder:
         s = {"state": self.state, "message": self.message, "auto": self.auto_on(),
              "level": self.level, "wifi": wifi_state(), "clock": clock_source(),
              "audio": self.has_audio, "version": version()}
+        lost = damaged(20)
+        if lost:
+            s["damaged"] = min(100, round(lost * 100 / (20 * self.fps())))
         if self.state == "recording":
             s["seconds"] = int(time.monotonic() - self.started)
             s["file"] = self.current_part()
@@ -837,6 +877,9 @@ class Recorder:
             except OSError:
                 pass
         return s
+
+    def fps(self):
+        return 25 if self.cfg["standard"].upper() == "PAL" else 30
 
     def start(self):
         self.message = ""
@@ -1173,6 +1216,12 @@ def diagnostics(rec):
         add("Sound", audio or "not found, recording without sound", bool(audio))
     else:
         add("Capture dongle", "not found. Check its USB plug", False)
+    lost = damaged(60)
+    if lost:
+        add("Dongle frames", f"{lost} incomplete in the last minute, left out of the video. "
+            "Usually too little power, or a busy USB bus", False)
+    else:
+        add("Dongle frames", "none lost in the last minute", True)
     light = light_mode(rec.cfg)
     enc = "software encoder"
     if light and HW["ok"]:

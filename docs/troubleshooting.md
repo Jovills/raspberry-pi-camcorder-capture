@@ -36,6 +36,14 @@ From a computer: `sudo camcorder check`, and the live log with
   supply at home, or a 5 V / 3 A power bank with a short, thick cable.
 - `journalctl -k | grep -i voltage` shows when it happened.
 
+**"The dongle's picture arrives incomplete" / Diagnostics: Dongle frames**
+- The dongle's frames reach the Pi with pieces missing, so they're left out and the
+  video skips. Almost always too little power: Diagnostics shows **Power**. A Pi 3
+  needs a 5.1 V / 2.5 A supply with a short, thick micro-USB cable. A powered USB hub
+  for the dongle and the USB stick takes load off the Pi.
+- On a Pi 3, all USB ports and the Ethernet port share one connection. Use Wi-Fi
+  instead of an Ethernet cable, and keep other USB devices unplugged.
+
 **The video stutters or drops frames, or the page lags (Pi 3 and older)**
 - Settings → **Performance → Light**. It's chosen automatically on a Pi 3 or older.
   Diagnostics shows **Performance**, and whether the Pi's hardware encoder is used.
