@@ -53,6 +53,12 @@ select{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-h
 pre{background:#0b0d0f;border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;color:var(--dim)}
 #diagbox h2{margin-top:16px}
 #diagbox .plain{margin-top:10px}
+details.help{color:var(--dim);font-size:15px;margin-top:8px}
+details.help summary{color:#8fcbff;cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 2px}
+details.help ol{margin:4px 0 0;padding:0 4px 0 22px}
+details.help li{margin:6px 0}
+details.help b{color:var(--text);font-weight:600}
+details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -69,6 +75,18 @@ pre{background:#0b0d0f;border-radius:10px;padding:12px;font:13px/1.45 ui-monospa
 <section id="lib">
  <h2>Recordings</h2>
  <div class="panel" id="files"><p class="note">Loading</p></div>
+ <details class="help" id="photohelp" hidden>
+  <summary>Set up the Photos button (once)</summary>
+  <ol>
+   <li>Open the <b>Shortcuts</b> app (<b>Genveje</b> in Danish) and tap <b>+</b>.</li>
+   <li>Tap the name at the top, choose <b>Rename</b>, and type exactly: <code>Camcorder to Photos</code></li>
+   <li>Tap <b>Search Actions</b>, search for <b>URL</b>, and add <b>Get Contents of URL</b>.</li>
+   <li>In that action, tap the blue <b>URL</b> and choose <b>Shortcut Input</b>.</li>
+   <li>Search for <b>Photo Album</b> (<b>fotoalbum</b> in Danish) and add <b>Save to Photo Album</b> below it.</li>
+   <li>Tap <b>Done</b>.</li>
+  </ol>
+  <p style="margin-top:8px">Now tap <b>Photos</b> next to a recording. The first time, allow the shortcut to connect to the Pi and to add to Photos. Very long recordings may be too big for it; copy those from the USB stick instead.</p>
+ </details>
 </section>
 <section id="set">
  <h2>Settings</h2>
@@ -154,6 +172,16 @@ async function picture(){
       $('nopic').textContent='No picture yet. Check that the dongle is plugged in and the camcorder is on.'; await wait(900); }
   }
 }
+const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// Safari can only download to Files. An iOS shortcut can save straight to Photos.
+function toPhotos(name){
+  let u='shortcuts://x-callback-url/run-shortcut?name='+encodeURIComponent('Camcorder to Photos')+
+    '&input=text&text='+encodeURIComponent(location.origin+'/files/'+name);
+  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  if(!standalone) u+='&x-success='+encodeURIComponent(location.origin+'/');   // back to this page afterwards
+  return u;
+}
+$('photohelp').hidden=!iOS;
 async function loadFiles(){
   const box=$('files');
   const note=t=>{const p=document.createElement('p');p.className='note';p.textContent=t;box.replaceChildren(p)};
@@ -166,6 +194,9 @@ async function loadFiles(){
       const sm=document.createElement('small'); sm.textContent=gb(f.size); n.append(sm);
       const link=(t,q)=>{const a=document.createElement('a');a.textContent=t;a.href='/files/'+f.name+q;a.setAttribute('aria-label',t+' '+n.firstChild.data);l.append(a);return a};
       if(f.name.endsWith('.mp4')) link('Play','').target='_blank';
+      if(iOS&&f.name.endsWith('.mp4')){
+        const a=link('Photos',''); a.href=toPhotos(f.name); a.setAttribute('aria-label','Save '+n.firstChild.data+' to Photos');
+      }
       link('Download','?download'); row.append(n,l); return row;
     }));
     const p=document.createElement('p'); p.className='note'; p.style.borderTop='1px solid var(--line)'; p.textContent=gb(free)+' free'; box.append(p);

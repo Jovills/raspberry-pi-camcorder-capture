@@ -162,7 +162,15 @@ Wait until the LED winks (or the page says **Ready**), then unplug the USB stick
 and plug it into your computer. The videos are in the **CAMCORDER** folder, named
 `CAM_0001.mp4`, `CAM_0002.mp4` and so on.
 
-You can also download or play them from the phone page.
+You can also play or download them from the phone page.
+
+**Straight into Photos on an iPhone:** Safari can only download to the Files app,
+so each recording on the page also has a **Photos** button, which uses a small
+shortcut in the iPhone's free **Shortcuts** app. The page shows how to set it up
+once (**Set up the Photos button**, under Recordings); it takes about a minute.
+Very long recordings may be too big for it. For those, plug the USB stick into
+the iPhone (USB-C, or Lightning with an adapter), open it in **Files**, select the
+videos and tap Share → **Save Videos**.
 
 A recording cut short by a power loss is kept as `.mkv`. VLC plays it.
 
