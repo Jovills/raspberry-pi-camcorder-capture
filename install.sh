@@ -76,6 +76,14 @@ cat > /etc/samba/camcorder.conf <<'EOF'
 EOF
 grep -q '^include = /etc/samba/camcorder.conf' /etc/samba/smb.conf \
     || echo 'include = /etc/samba/camcorder.conf' >> /etc/samba/smb.conf
+# Windows first tries your own Windows login. With Debian's "map to guest = bad user"
+# Samba lets that in as a guest and then refuses the folder, so Windows shows
+# error 0x80004005 instead of asking for the user name and password
+if grep -qiE '^[[:space:]]*map to guest[[:space:]]*=' /etc/samba/smb.conf; then
+    sed -i -E 's/^([[:space:]]*)map to guest[[:space:]]*=.*/\1map to guest = never/I' /etc/samba/smb.conf
+else
+    sed -i '/^\[global\]/a \   map to guest = never' /etc/samba/smb.conf
+fi
 systemctl enable smbd >/dev/null 2>&1 || true
 systemctl restart smbd || echo "Could not start the network folder (smbd)"
 

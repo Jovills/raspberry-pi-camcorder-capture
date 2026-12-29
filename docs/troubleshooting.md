@@ -81,6 +81,10 @@ From a computer: `sudo camcorder check`, and the live log with
 - Sign in with the user name `camcorder` and the password from the phone page, not
   your Pi's own password.
 - The computer must be on the same Wi-Fi as the Pi.
+- Error **0x80004005** without being asked for a password: you installed before
+  29 Dec 2026. Press **Update** on the phone page (or run the installer again) and
+  Windows will ask for the user name and password. Or connect from PowerShell:
+  `net use \\192.168.1.23\camcorder /user:camcorder *`
 - Check Diagnostics: **Network folder** should be green. If not, run
   `sudo systemctl restart smbd`, or run the installer again.
 
