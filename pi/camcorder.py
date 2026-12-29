@@ -626,6 +626,15 @@ class Web(BaseHTTPRequestHandler):
                 self.reply(200, (PAGE.parent / path[1:]).read_bytes(), kind)
             elif path == "/api/status":
                 self.reply(200, rec.status())
+            elif path == "/wifi-qr.svg":   # phones join the Pi's network by scanning this
+                info = hotspot_info()
+                if not info:
+                    return self.reply(404, {"error": "No hotspot set up"})
+                esc = lambda t: re.sub(r'([\\;,:"])', r"\\\1", t)
+                qr = subprocess.run(["qrencode", "-t", "SVG", "-m", "2", "-o", "-",
+                                     f"WIFI:T:WPA;S:{esc(info['ssid'])};P:{esc(info['password'])};;"],
+                                    capture_output=True, check=True).stdout
+                self.reply(200, qr, "image/svg+xml")
             elif path == "/api/hotspot":   # lets the phone app learn the Pi's network
                 info = hotspot_info()
                 self.reply(200 if info else 404, info or {"error": "No hotspot set up"})

@@ -84,8 +84,11 @@ sudo bash install.sh
 
 It takes a few minutes. At the end it shows:
 - what the recorder can see (the dongle and USB stick, if they're plugged in)
-- the name and password of the Pi's own Wi-Fi, and a **QR code**. Take a photo
-  of it, or scan it now with your phone's camera.
+- the name and password of the Pi's own Wi-Fi.
+
+The easiest way to put that Wi-Fi on your phone: open **http://raspberrypi.local**
+on your computer, tap **Show password and QR code** under **Camcorder Wi-Fi**, and
+scan the code on the screen with your phone's camera.
 
 To update later: `cd raspberry-pi-camcorder-capture`, `git pull`, `sudo bash install.sh`.
 
@@ -124,8 +127,8 @@ in Safari or Chrome. You get the live picture, a record button, your recordings 
 settings. Tap Share → **Add to Home Screen** so it opens like an app.
 
 **Outdoors:** switch the Pi on and wait about a minute. It finds no known Wi-Fi and
-starts its own network called **Camcorder**. Scan the QR code from step 3 (or type the
-password), then open the same address. If that address doesn't open there, use
+starts its own network called **Camcorder**. Your phone joins it by itself if you
+scanned the QR code in step 3. Then open the same address. If that address doesn't open there, use
 **http://10.42.0.1**.
 
 **Button, keypad or remote:** press once to start, again to stop. The LED shows:

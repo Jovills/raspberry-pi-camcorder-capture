@@ -80,6 +80,19 @@ pre{background:#0b0d0f;border-radius:10px;padding:12px;font:13px/1.45 ui-monospa
  </div>
  <p class="note" style="padding:8px 2px 0">Automatically: it records whenever the camcorder is on and stops when it's switched off.</p>
 </section>
+<section id="wifi">
+ <h2>Camcorder Wi-Fi</h2>
+ <div class="panel">
+  <p class="note" id="wifiinfo">The Pi makes this network when there's no known Wi-Fi around, so your phone can connect outdoors.</p>
+  <div id="wifidetails" hidden style="padding:0 14px 14px">
+   <img id="wifiqr" alt="QR code to join the Camcorder Wi-Fi" style="display:block;width:220px;max-width:100%;margin:0 auto 12px;background:#fff;border-radius:8px">
+   <div class="drow" style="padding:6px 0"><b>Network</b><span id="wifissid"></span></div>
+   <div class="drow" style="padding:6px 0"><b>Password</b><span id="wifipass" style="font-family:ui-monospace,Menlo,monospace;color:var(--text)"></span></div>
+   <p class="note" style="padding:8px 0 0">Scan the code with your phone's camera to join. Your phone remembers it.</p>
+  </div>
+ </div>
+ <button class="plain" id="wifibtn" style="margin-top:10px">Show password and QR code</button>
+</section>
 <section id="off"><button class="plain" id="power">Turn off the Pi</button></section>
 <section id="diag">
  <button class="plain" id="diagbtn" aria-expanded="false" aria-controls="diagbox">Show diagnostics</button>
@@ -111,7 +124,7 @@ function show(s){
   $('rec').hidden=!on; $('time').textContent=on?clock(s.seconds):'';
   $('shutter').classList.toggle('on',on); $('shutter').disabled=busy||!!pending;
   $('label').textContent=on?'Stop':state==='saving'?'Saving':state==='starting'?'Starting':'Record';
-  $('lib').hidden=$('set').hidden=$('off').hidden=!idle;
+  $('lib').hidden=$('set').hidden=$('off').hidden=$('wifi').hidden=!idle;
   if(on) say(s.file+(s.minutes_left!=null?', about '+s.minutes_left+' min of space left':''));
   else if(state==='saving') say('Saving the video. Do not unplug the USB stick.');
   else if(s.message) say(s.message[0].toUpperCase()+s.message.slice(1),true);
@@ -174,6 +187,15 @@ $('power').onclick=async()=>{
   catch(e){ say(e.message,true); }
 };
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&(state==='ready'||state==='error')){ loadFiles(); loadSettings(); } });
+$('wifibtn').onclick=async()=>{
+  const box=$('wifidetails');
+  if(!box.hidden){ box.hidden=true; $('wifibtn').textContent='Show password and QR code'; return; }
+  try{
+    const h=await api('hotspot');
+    $('wifissid').textContent=h.ssid; $('wifipass').textContent=h.password;
+    $('wifiqr').src='/wifi-qr.svg?'+Date.now(); box.hidden=false; $('wifibtn').textContent='Hide password';
+  }catch(e){ $('wifiinfo').textContent='The Pi has no Wi-Fi network of its own set up. Run: sudo camcorder hotspot auto'; }
+};
 let diagOn=false,diagText='';
 try{ diagOn=localStorage.getItem('diag')==='1'; }catch(e){}
 function showDiag(on){
