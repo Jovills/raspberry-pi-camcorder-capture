@@ -143,12 +143,15 @@ FILESYSTEMS = ("exfat", "vfat", "ntfs", "ntfs3", "ext4")
 
 def find_stick():
     """Return (partition, current mountpoint or None), never the system disk."""
-    out = subprocess.run(["lsblk", "-J", "-o", "PATH,TRAN,HOTPLUG,FSTYPE,MOUNTPOINT,TYPE"],
+    # -l gives a flat list on every lsblk version; PKNAME links a partition to its disk
+    out = subprocess.run(["lsblk", "-J", "-l", "-o",
+                          "NAME,PKNAME,PATH,TRAN,HOTPLUG,FSTYPE,MOUNTPOINT,TYPE"],
                          capture_output=True, text=True, check=True).stdout
-    for disk in json.loads(out)["blockdevices"]:
+    devices = json.loads(out)["blockdevices"]
+    for disk in devices:
         if disk.get("type") != "disk":
             continue
-        parts = disk.get("children") or [disk]
+        parts = [d for d in devices if d.get("pkname") == disk.get("name")] or [disk]
         mounts = [p.get("mountpoint") or "" for p in parts]
         # The disk the Pi starts from can be USB too: never use it
         if any(m == "/" or m.startswith("/boot") or m == "[SWAP]" for m in mounts):
