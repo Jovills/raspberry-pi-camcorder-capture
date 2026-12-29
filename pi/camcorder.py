@@ -2,7 +2,7 @@
 """Camcorder recorder with button and phone control.
 Commands: run | check | toggle | hotspot [auto|always|off]"""
 import collections, configparser, json, os, queue, re, secrets, shutil, signal, socket
-import subprocess, sys, threading, time
+import subprocess, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -365,7 +365,7 @@ class Recorder:
 
     def status(self):
         s = {"state": self.state, "message": self.message, "auto": self.auto_on(),
-             "level": self.level}
+             "level": self.level, "wifi": wifi_state()}
         if self.state == "recording":
             s["seconds"] = int(time.monotonic() - self.started)
             s["file"] = self.file.stem
@@ -731,6 +731,15 @@ class Web(BaseHTTPRequestHandler):
             if self.path in ("/api/start", "/api/stop"):
                 rec.send(self.path[5:])
                 return self.reply(202, {})
+            if self.path == "/api/wifi-test":
+                action = json.loads(body or b"{}").get("action")
+                if action == "start":
+                    WIFI_TEST.start()
+                    return self.reply(202, {"minutes": WifiTest.MINUTES})
+                if action == "stop":
+                    WIFI_TEST.stop()
+                    return self.reply(202, {})
+                return self.reply(400, {"error": "Unknown action"})
             if self.path not in ("/api/settings", "/api/shutdown"):
                 return self.reply(404, {"error": "Not found"})
             if rec.state not in ("ready", "error"):
@@ -754,6 +763,8 @@ class Web(BaseHTTPRequestHandler):
             self.reply(200, {})
         except ValueError:
             self.reply(400, {"error": "Invalid setting"})
+        except RuntimeError as e:
+            self.reply(409, {"error": str(e)})
         except OSError as e:
             self.reply(500, {"error": str(e)})
 
@@ -853,6 +864,80 @@ def wifi_connected():
     return any(l.startswith("wifi:connected") for l in out.splitlines())
 
 
+_active = [0.0, False]   # when it was checked, and the answer
+
+
+def hotspot_active():
+    """Is the Pi on its own network right now? Checked at most every 5 seconds."""
+    if time.monotonic() - _active[0] > 5:
+        try:
+            out = subprocess.run(["nmcli", "-t", "-f", "NAME", "connection", "show", "--active"],
+                                 capture_output=True, text=True, timeout=3).stdout
+            _active[1] = HOTSPOT in out.splitlines()
+        except (OSError, subprocess.SubprocessError):
+            _active[1] = False
+        _active[0] = time.monotonic()
+    return _active[1]
+
+
+class WifiTest:
+    """Turns on the Pi's own network for a few minutes, so a phone can join it once
+    and remember it, then goes back to the normal Wi-Fi by itself."""
+    MINUTES = 10
+
+    def __init__(self):
+        self.until = 0
+        self.lock = threading.Lock()
+
+    def left(self):
+        return max(0, int(self.until - time.monotonic()))
+
+    def start(self):
+        with self.lock:
+            if self.left():
+                self.until = time.monotonic() + self.MINUTES * 60   # already on: extend
+                return
+            if not hotspot_info():
+                raise RuntimeError("The Pi has no Wi-Fi network of its own. "
+                                   "Run: sudo camcorder hotspot auto")
+            if hotspot_active():
+                raise RuntimeError("The Camcorder Wi-Fi is already on")
+            self.until = time.monotonic() + self.MINUTES * 60
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def stop(self):
+        self.until = 0
+
+    def _run(self):
+        time.sleep(2)   # let the page get its answer before the network changes
+        log(f"Camcorder Wi-Fi on for {self.MINUTES} minutes")
+        r = subprocess.run(["nmcli", "connection", "up", HOTSPOT], capture_output=True, text=True)
+        if r.returncode:
+            log("could not start the Camcorder Wi-Fi:", (r.stderr or r.stdout).strip())
+            self.until = 0
+        _active[0] = 0
+        while self.left():
+            time.sleep(1)
+        subprocess.run(["nmcli", "connection", "down", HOTSPOT], capture_output=True)
+        subprocess.run(["nmcli", "device", "connect", "wlan0"], capture_output=True)
+        time.sleep(5)
+        _active[0] = 0
+        if wifi_connected():
+            log("back on the normal Wi-Fi")
+        else:
+            # never leave the Pi with no network at all
+            log("normal Wi-Fi not found, keeping the Camcorder Wi-Fi on")
+            subprocess.run(["nmcli", "connection", "up", HOTSPOT], capture_output=True)
+            _active[0] = 0
+
+
+WIFI_TEST = WifiTest()
+
+
+def wifi_state():
+    return {"own": hotspot_active(), "test_left": WIFI_TEST.left()}
+
+
 def hotspot(mode):
     """auto: own network only when no known Wi-Fi is found. always / off."""
     cfg = load_conf()
@@ -897,6 +982,7 @@ def hotspot(mode):
     else:
         log("The Pi starts this network by itself when it finds no known Wi-Fi")
         log("within 45 seconds of switching on, for example outdoors.")
+        log("To add it to your phone now, run:  sudo camcorder hotspot try")
 
 
 def auto_hotspot(cfg):
@@ -965,6 +1051,23 @@ if __name__ == "__main__":
                                  "-s", "USR1", "camcorder"]).returncode)
     elif cmd == "hotspot" and sys.argv[2:3] in (["auto"], ["always"], ["off"], ["on"]):
         hotspot({"on": "always"}.get(sys.argv[2], sys.argv[2]))
+    elif cmd == "hotspot" and sys.argv[2:] == ["try"]:
+        info = hotspot_info()
+        if not info:
+            sys.exit("The Pi has no Wi-Fi network of its own. Run: sudo camcorder hotspot auto")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{load_conf()['web_port']}/api/wifi-test",
+            data=b'{"action": "start"}', headers={"X-Camcorder": "1"})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+        except Exception as e:
+            sys.exit(f"The recorder didn't answer ({e}). Is it running? "
+                     "Try: sudo systemctl restart camcorder")
+        log(f"In a few seconds the Pi switches to its own Wi-Fi for {WifiTest.MINUTES} minutes.")
+        log(f"Network: {info['ssid']}   Password: {info['password']}")
+        log("Join it on your phone now; it remembers it after that.")
+        log(f"This connection will drop. Meanwhile the Pi is at {HOTSPOT_IP}.")
+        log("Afterwards it goes back to your normal Wi-Fi by itself.")
     elif cmd == "hotspot" and len(sys.argv) == 2:
         info = hotspot_info()
         log(f"Mode: {load_conf().get('hotspot', 'off')}")
@@ -974,4 +1077,4 @@ if __name__ == "__main__":
                 subprocess.run(["qrencode", "-t", "ansiutf8",
                                 f"WIFI:T:WPA;S:{info['ssid']};P:{info['password']};;"])
     else:
-        sys.exit("usage: camcorder [run|check|toggle|hotspot [auto|always|off]]")
+        sys.exit("usage: camcorder [run|check|toggle|hotspot [auto|always|off|try]]")

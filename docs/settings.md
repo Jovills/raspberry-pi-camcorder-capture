@@ -28,6 +28,7 @@ sudo camcorder hotspot           show its name, password and QR code
 sudo camcorder hotspot auto      only when no known Wi-Fi is found (default)
 sudo camcorder hotspot always    always (the Pi leaves your home Wi-Fi)
 sudo camcorder hotspot off       never
+sudo camcorder hotspot try       turn it on for 10 minutes, so a phone can join it once
 ```
 
 The password is created on your Pi when you install, so every Pi has its own.

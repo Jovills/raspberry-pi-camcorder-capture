@@ -86,9 +86,17 @@ It takes a few minutes. At the end it shows:
 - what the recorder can see (the dongle and USB stick, if they're plugged in)
 - the name and password of the Pi's own Wi-Fi.
 
-The easiest way to put that Wi-Fi on your phone: open **http://raspberrypi.local**
-on your computer, tap **Show password and QR code** under **Camcorder Wi-Fi**, and
-scan the code on the screen with your phone's camera.
+**Put that Wi-Fi on your phone now**, so it can connect outdoors later:
+
+1. On your computer, open **http://raspberrypi.local**.
+2. Under **Camcorder Wi-Fi**, click **Show password and QR code**, then
+   **Turn on Camcorder Wi-Fi for 10 minutes**. (Your phone can only join the
+   network while it's on, and at home the Pi normally uses your home Wi-Fi.)
+3. Scan the code on the screen with your phone's camera and tap **Join**.
+
+After 10 minutes the Pi goes back to your home Wi-Fi by itself. The page on your
+computer pauses meanwhile and carries on when the Pi is back. Your phone
+remembers the network from now on.
 
 To update later: `cd raspberry-pi-camcorder-capture`, `git pull`, `sudo bash install.sh`.
 

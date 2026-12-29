@@ -88,9 +88,12 @@ pre{background:#0b0d0f;border-radius:10px;padding:12px;font:13px/1.45 ui-monospa
    <img id="wifiqr" alt="QR code to join the Camcorder Wi-Fi" style="display:block;width:220px;max-width:100%;margin:0 auto 12px;background:#fff;border-radius:8px">
    <div class="drow" style="padding:6px 0"><b>Network</b><span id="wifissid"></span></div>
    <div class="drow" style="padding:6px 0"><b>Password</b><span id="wifipass" style="font-family:ui-monospace,Menlo,monospace;color:var(--text)"></span></div>
-   <p class="note" style="padding:8px 0 0">Scan the code with your phone's camera to join. Your phone remembers it.</p>
+   <p class="note" style="padding:8px 0 0">Your phone can only join while this network is on. Turn it on below, then scan the code with your phone's camera. Your phone remembers it after that.</p>
   </div>
+  <p class="note" id="wifistate" role="status" hidden style="color:var(--text);border-top:1px solid var(--line)"></p>
  </div>
+ <button class="plain" id="wifitry" hidden style="margin-top:10px">Turn on Camcorder Wi-Fi for 10 minutes</button>
+ <button class="plain" id="wifiback" hidden style="margin-top:10px">Back to home Wi-Fi now</button>
  <button class="plain" id="wifibtn" style="margin-top:10px">Show password and QR code</button>
 </section>
 <section id="off"><button class="plain" id="power">Turn off the Pi</button></section>
@@ -130,11 +133,14 @@ function show(s){
   else if(s.message) say(s.message[0].toUpperCase()+s.message.slice(1),true);
   else say(idle?(s.auto?'Ready. Records automatically when there\'s a picture':'Ready'):'');
   if(idle&&(!was||was==='saving'||was==='starting')) loadFiles();
+  wifiUI(s.wifi);
 }
 async function poll(){
   while(!off){
     if(!document.hidden) try{ show(await api('status')); fails=0; }
-      catch(e){ if(++fails>1){ $('shutter').disabled=true; say('Cannot reach the recorder. Check that your phone is on the same Wi-Fi.',true); } }
+      catch(e){ if(++fails>1){ $('shutter').disabled=true;
+        if(Date.now()<wifiBackAt) say('The Pi is on its own Wi-Fi now, so this page has paused. Scan the code with your phone. The Pi comes back at about '+hhmm(wifiBackAt)+'.');
+        else say('Cannot reach the recorder. Check that your phone is on the same Wi-Fi.',true); } }
     await wait(700);
   }
 }
@@ -187,13 +193,49 @@ $('power').onclick=async()=>{
   catch(e){ say(e.message,true); }
 };
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&(state==='ready'||state==='error')){ loadFiles(); loadSettings(); } });
+let lastWifi=null,wifiBackAt=0;
+const hhmm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+function wifiUI(w){
+  const was=lastWifi||{};
+  if(w) lastWifi=w; w=lastWifi||{};
+  if(was.own&&!w.own&&!w.test_left){   // just came back to the home Wi-Fi
+    wifiBackAt=0; $('wifistate').hidden=false;
+    $('wifistate').textContent='The Pi is back on your home Wi-Fi.';
+    setTimeout(()=>{ if(!(lastWifi||{}).own) $('wifistate').hidden=true; },8000);
+    $('wifiback').hidden=true; $('wifitry').hidden=$('wifidetails').hidden; return;
+  }
+  const st=$('wifistate'),open=!$('wifidetails').hidden;
+  if(w.test_left>0){
+    st.hidden=false; $('wifitry').hidden=true; $('wifiback').hidden=false;
+    st.textContent='Camcorder Wi-Fi is on for '+Math.ceil(w.test_left/60)+' more min. Scan the code with your phone\'s camera to join. Then the Pi goes back to your home Wi-Fi by itself.';
+  }else if(w.own){
+    st.hidden=false; $('wifitry').hidden=true; $('wifiback').hidden=true;
+    st.textContent='You\'re connected through the Pi\'s own Wi-Fi.';
+  }else{
+    if(Date.now()>wifiBackAt) st.hidden=true;
+    $('wifitry').hidden=!open||Date.now()<wifiBackAt; $('wifiback').hidden=true;
+  }
+}
+$('wifitry').onclick=async()=>{
+  const st=$('wifistate'); st.hidden=false;
+  try{
+    const r=await api('wifi-test',{action:'start'});
+    wifiBackAt=Date.now()+r.minutes*60000+60000; $('wifitry').hidden=true;
+    st.textContent='Turning on the Camcorder Wi-Fi. In a few seconds, scan the code above with your phone. This page pauses until the Pi is back on your home Wi-Fi, at about '+hhmm(wifiBackAt)+'.';
+  }catch(e){ st.textContent=e.message; }
+};
+$('wifiback').onclick=async()=>{
+  try{ await api('wifi-test',{action:'stop'}); $('wifiback').hidden=true;
+    $('wifistate').textContent='Going back to your home Wi-Fi. Switch your phone back to your home Wi-Fi too.'; }
+  catch(e){ $('wifistate').textContent=e.message; }
+};
 $('wifibtn').onclick=async()=>{
   const box=$('wifidetails');
-  if(!box.hidden){ box.hidden=true; $('wifibtn').textContent='Show password and QR code'; return; }
+  if(!box.hidden){ box.hidden=true; $('wifibtn').textContent='Show password and QR code'; wifiUI(); return; }
   try{
     const h=await api('hotspot');
     $('wifissid').textContent=h.ssid; $('wifipass').textContent=h.password;
-    $('wifiqr').src='/wifi-qr.svg?'+Date.now(); box.hidden=false; $('wifibtn').textContent='Hide password';
+    $('wifiqr').src='/wifi-qr.svg?'+Date.now(); box.hidden=false; $('wifibtn').textContent='Hide password'; wifiUI();
   }catch(e){ $('wifiinfo').textContent='The Pi has no Wi-Fi network of its own set up. Run: sudo camcorder hotspot auto'; }
 };
 let diagOn=false,diagText='';
