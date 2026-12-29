@@ -75,6 +75,31 @@ def find_audio(usb):
     return None
 
 
+def uvc_format(dev, pal):
+    """Pick a format and size that a UVC dongle offers. Returns (ffmpeg format, WxH)."""
+    out = subprocess.run(["v4l2-ctl", "-d", dev, "--list-formats-ext"],
+                         capture_output=True, text=True).stdout
+    sizes, fmt = {}, None
+    for line in out.splitlines():
+        m = re.search(r"\[\d+\]: '(\w+)'", line)
+        if m:
+            fmt = m[1]
+            continue
+        m = re.search(r"Size: Discrete (\d+)x(\d+)", line)
+        if m and fmt:
+            sizes.setdefault(fmt, []).append((int(m[1]), int(m[2])))
+    names = {"YUYV": "yuyv422", "MJPG": "mjpeg"}
+    want = (720, 576) if pal else (720, 480)
+    for f in names:
+        if want in sizes.get(f, []):
+            return names[f], "%dx%d" % want
+    for f in names:   # otherwise the largest standard-definition size
+        sd = [x for x in sizes.get(f, []) if x[0] <= 720]
+        if sd:
+            return names[f], "%dx%d" % max(sd, key=lambda x: x[0] * x[1])
+    return None, "%dx%d" % want
+
+
 def capture_args(cfg):
     """ffmpeg input options. Returns (args, has_audio)."""
     v = find_video()
@@ -83,9 +108,14 @@ def capture_args(cfg):
     dev, driver, usb = v
     pal = cfg["standard"].upper() == "PAL"
     args = ["-thread_queue_size", "1024", "-f", "v4l2"]
-    if driver != "uvcvideo":
-        args += ["-channel", cfg["input"], "-standard", "PAL" if pal else "NTSC"]
-    args += ["-video_size", "720x576" if pal else "720x480", "-i", dev]
+    if driver == "uvcvideo":
+        fmt, size = uvc_format(dev, pal)
+        if fmt:
+            args += ["-input_format", fmt]
+        args += ["-video_size", size, "-i", dev]
+    else:
+        args += ["-channel", cfg["input"], "-standard", "PAL" if pal else "NTSC",
+                 "-video_size", "720x576" if pal else "720x480", "-i", dev]
     audio = find_audio(usb)
     if audio:
         args += ["-thread_queue_size", "4096", "-f", "alsa",
@@ -108,19 +138,27 @@ def preview_args(cfg):
             "-f", "image2", "-update", "1", "-atomic_writing", "1", "-y", str(PREVIEW)]
 
 
+FILESYSTEMS = ("exfat", "vfat", "ntfs", "ntfs3", "ext4")
+
+
 def find_stick():
     """Return (partition, current mountpoint or None), never the system disk."""
-    out = subprocess.run(["lsblk", "-J", "-o", "PATH,TRAN,FSTYPE,MOUNTPOINT,TYPE"],
+    out = subprocess.run(["lsblk", "-J", "-o", "PATH,TRAN,HOTPLUG,FSTYPE,MOUNTPOINT,TYPE"],
                          capture_output=True, text=True, check=True).stdout
     for disk in json.loads(out)["blockdevices"]:
-        if disk.get("tran") != "usb":
+        if disk.get("type") != "disk":
             continue
         parts = disk.get("children") or [disk]
-        if any((p.get("mountpoint") or "").startswith("/boot")
-               or p.get("mountpoint") == "/" for p in parts):
+        mounts = [p.get("mountpoint") or "" for p in parts]
+        # The disk the Pi starts from can be USB too: never use it
+        if any(m == "/" or m.startswith("/boot") or m == "[SWAP]" for m in mounts):
+            continue
+        removable = (disk.get("tran") == "usb" or disk.get("hotplug") in (True, 1, "1")
+                     or any(m.startswith("/media/") for m in mounts))
+        if not removable:
             continue
         for p in parts:
-            if p.get("fstype") in ("exfat", "vfat", "ntfs", "ext4"):
+            if (p.get("fstype") or "").lower() in FILESYSTEMS:
                 return p["path"], p.get("mountpoint")
     return None
 
@@ -573,7 +611,8 @@ def keypads():
         try:
             d = evdev.InputDevice(path)
             keys = d.capabilities().get(evdev.ecodes.EV_KEY, [])
-            if any(k < 0x100 for k in keys):   # real keys, not mouse buttons
+            # real keys, not mouse buttons. vc4-hdmi is the TV remote over HDMI.
+            if any(k < 0x100 for k in keys) and not d.name.startswith("vc4-hdmi"):
                 found.append(d)
             else:
                 d.close()
@@ -722,12 +761,17 @@ def check():
     v = find_video()
     if v:
         log(f"Dongle:    OK  {v[0]} ({v[1]})")
+        if v[1] == "uvcvideo":
+            fmt, size = uvc_format(v[0], load_conf()["standard"].upper() == "PAL")
+            log(f"Picture:   {size} {fmt or '(format not listed)'}")
         log(f"Sound:     {find_audio(v[2]) or 'NOT FOUND'}")
         subprocess.run(["v4l2-ctl", "-d", v[0], "--list-inputs"])
     else:
         log("Dongle:    NOT FOUND (run lsusb to see what is plugged in)")
     s = find_stick()
     log(f"USB stick: {'OK  ' + s[0] if s else 'NOT FOUND (format it as exFAT)'}")
+    if not s:
+        subprocess.run(["lsblk", "-o", "PATH,TRAN,HOTPLUG,FSTYPE,MOUNTPOINT"])
     pads = keypads()
     log("Remotes:   " + (", ".join(d.name for d in pads) if pads else "none connected (optional)"))
     port = load_conf()["web_port"]
