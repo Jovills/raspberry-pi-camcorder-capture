@@ -39,6 +39,8 @@ is free: no app store, no account and no internet needed.
 - **Network folder**: open the recordings from Windows or a Mac over Wi-Fi, at
   `\\raspberrypi.local\camcorder`, without unplugging the stick.
 - **Update button**: get the newest version from GitHub straight from the phone page.
+- **Light mode for older Pis**: on a Raspberry Pi 3 it uses the Pi's own video chip and
+  a smaller live picture, so it keeps up. Chosen automatically, or set it in Settings.
 - **Diagnostics** on the phone page: dongle, picture format, sound, USB stick, clock,
   power, temperature, Wi-Fi and the log, with one button to copy it all.
 - **Buttons and remotes**: a push button and LED on the Pi's pins (no soldering),
@@ -83,7 +85,7 @@ Something not working? Open the phone page and tap **Show diagnostics**, or see
 
 | Part | Notes |
 |---|---|
-| Raspberry Pi 4 | Any memory size |
+| Raspberry Pi 4 | Any memory size. A Pi 3 works too, in light mode (chosen automatically) |
 | microSD card or USB drive, 16 GB or more | For the Pi's system |
 | USB AV capture dongle | Either a **UVC** ("USB video") dongle that offers 720×576, which is what was tested, or one with an **STK1160** chip (often sold as EasyCAP). Cheap lookalikes use other chips, and some don't work on Linux |
 | Camcorder AV cable | The one that came with the camcorder (yellow, red and white plugs). An S-Video cable gives a sharper picture; you still need the red and white plugs for sound |

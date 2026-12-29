@@ -46,6 +46,9 @@ auto_threshold = 6
 split = off
 # on = date and time in the corner of the video, like an old camcorder
 date_stamp = off
+# auto, full or light. Light (automatic on a Pi 3 or older) uses the Pi's video chip
+# and a smaller live picture, so an older Pi keeps up
+performance = auto
 EOF
 fi
 

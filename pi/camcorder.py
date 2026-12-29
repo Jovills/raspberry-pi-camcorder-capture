@@ -36,7 +36,7 @@ def load_conf():
         "standard": "PAL", "input": "0", "aspect": "4:3", "crf": "18",
         "preset": "superfast", "motion": "normal", "button_gpio": "17", "led_gpio": "27",
         "web_port": "80", "auto_record": "off", "auto_threshold": "6",
-        "split": "off", "date_stamp": "off"}})
+        "split": "off", "date_stamp": "off", "performance": "auto"}})
     c.read(CONF)
     return c["camcorder"]
 
@@ -298,9 +298,58 @@ def stamp_filter():
 LIVE_FPS = 12   # live picture on the phone; small frames keep it smooth over Wi-Fi
 
 
+# ---------------------------------------------------------------- light mode for older Pis
+
+def pi_model():
+    try:
+        return Path("/proc/device-tree/model").read_text().strip("\x00\n ")
+    except OSError:
+        return ""
+
+
+def light_mode(cfg):
+    """Light mode saves work for a Raspberry Pi 3 or older: the Pi's hardware video
+    encoder where it has one, a cheaper deinterlacer, and a smaller, slower live picture."""
+    mode = cfg.get("performance", "auto")
+    if mode in ("light", "full"):
+        return mode == "light"
+    m = pi_model()
+    return bool(m) and not re.search(r"Raspberry Pi (4|5|400|500|Compute Module [45])", m)
+
+
+HW = {"ok": None}
+HW_LOCK = threading.Lock()
+
+
+def hw_encoder():
+    """True if the Pi's hardware H.264 encoder works (Pi 4 and older have one; the
+    Pi 5 does not). Tried once with a second of test picture, then remembered."""
+    with HW_LOCK:
+        if HW["ok"] is None:
+            try:
+                r = subprocess.run(
+                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                     "-i", "testsrc=s=720x576:r=25", "-t", "1", "-pix_fmt", "yuv420p",
+                     "-c:v", "h264_v4l2m2m", "-b:v", "4M", "-f", "null", "-"],
+                    capture_output=True, timeout=30)
+                HW["ok"] = r.returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                HW["ok"] = False
+            log("hardware video encoder", "works" if HW["ok"] else "not available, using software")
+        return HW["ok"]
+
+
+def live_fps(cfg, recording=False):
+    if light_mode(cfg):
+        return 2 if recording else 5
+    return LIVE_FPS
+
+
 def picture_sizes(cfg):
     """(live picture size, photo size), with square pixels."""
     wide = cfg["aspect"] == "16:9"
+    if light_mode(cfg):
+        return ("320:180", "1024:576") if wide else ("240:180", "768:576")
     return ("512:288", "1024:576") if wide else ("384:288", "768:576")
 
 
@@ -324,29 +373,40 @@ def picture_fresh():
 def preview_cmd(cfg, args, has_audio, stamp):
     small, big = picture_sizes(cfg)
     st = "," + stamp_filter() if stamp else ""
-    fc = (f"[0:v]split=2[a][b];[a]fps={LIVE_FPS},scale={small},format=yuvj420p{st}[pv];"
-          f"[b]bwdif=mode=send_frame,fps=2,scale={big},setsar=1,format=yuvj420p{st}[st]")
+    light = light_mode(cfg)
+    deint = "yadif=mode=send_frame" if light else "bwdif=mode=send_frame"
+    fc = (f"[0:v]split=2[a][b];[a]fps={live_fps(cfg)},scale={small},format=yuvj420p{st}[pv];"
+          f"[b]fps={1 if light else 2},{deint},scale={big},setsar=1,format=yuvj420p{st}[st]")
     cmd = ["ffmpeg", "-loglevel", "error", "-nostdin", *args, "-filter_complex", fc,
            *image_out("[pv]", PREVIEW, 7), *image_out("[st]", STILL, 3)]
     return cmd + (meter_out() if has_audio else [])
 
 
-def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp):
+def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp, hw=False):
     """One ffmpeg makes the recording, the live picture, the photo frame and the
-    sound level. The recording is cut into parts with no gap between them."""
+    sound level. The recording is cut into parts with no gap between them.
+    hw uses the Pi's hardware encoder, for light mode."""
     small, big = picture_sizes(cfg)
-    # 25/30 fps keeps the camcorder look. "smooth" gives 50/60 fps
-    mode = "send_field" if cfg["motion"] == "smooth" else "send_frame"
+    light = light_mode(cfg)
+    # 25/30 fps keeps the camcorder look. "smooth" gives 50/60 fps, which light mode skips
+    mode = "send_field" if cfg["motion"] == "smooth" and not light else "send_frame"
+    deint = f"yadif=mode={mode}" if light else f"bwdif=mode={mode}"
     st = "," + stamp_filter() if stamp else ""
     dar = cfg["aspect"].replace(":", "/")
-    fc = (f"[0:v]bwdif=mode={mode},format=yuv420p{st},setdar={dar},split=3[rec][a][b];"
-          f"[a]fps={LIVE_FPS},scale={small},format=yuvj420p[pv];"
-          f"[b]fps=2,scale={big},setsar=1,format=yuvj420p[st]")
+    fc = (f"[0:v]{deint},format=yuv420p{st},setdar={dar},split=3[rec][a][b];"
+          f"[a]fps={live_fps(cfg, recording=True)},scale={small},format=yuvj420p[pv];"
+          f"[b]fps={1 if light else 2},scale={big},setsar=1,format=yuvj420p[st]")
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostdin", *args,
            "-filter_complex", fc, "-map", "[rec]"]
     if has_audio:
         cmd += ["-map", "1:a", "-af", "aresample=async=1000", "-c:a", "aac", "-b:a", "192k"]
-    cmd += ["-c:v", "libx264", "-preset", cfg["preset"], "-crf", cfg["crf"], "-g", "50"]
+    if hw:
+        # the Pi's own video chip does the work; 8 Mbit/s keeps tape-quality detail
+        cmd += ["-c:v", "h264_v4l2m2m", "-b:v", "8M", "-g", "50", "-bsf:v", "dump_extra"]
+    elif light:
+        cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(int(cfg["crf"]) + 2), "-g", "50"]
+    else:
+        cmd += ["-c:v", "libx264", "-preset", cfg["preset"], "-crf", cfg["crf"], "-g", "50"]
     if seconds:
         cmd += ["-force_key_frames", f"expr:gte(t,n_forced*{seconds})"]
     # MKV parts survive a power cut; each finished part is turned into MP4
@@ -801,11 +861,25 @@ class Recorder:
             SEGLIST.unlink(missing_ok=True)
             if not has_audio:
                 log("warning: dongle has no sound device, recording picture only")
-            self.proc = subprocess.Popen(
-                record_cmd(self.cfg, args, has_audio, pattern, seconds, start_no, stamp),
-                start_new_session=True, stderr=subprocess.PIPE,
-                stdout=subprocess.PIPE if has_audio else subprocess.DEVNULL)
-            log_output(self.proc, "ffmpeg:")
+            hw = light_mode(self.cfg) and hw_encoder()
+            began = time.time()
+            self.proc = self.launch(record_cmd(self.cfg, args, has_audio, pattern, seconds,
+                                               start_no, stamp, hw), has_audio)
+            if hw:
+                # if the hardware encoder fails on this picture, carry on in software
+                for _ in range(30):
+                    if self.proc.poll() is not None:
+                        break
+                    time.sleep(0.1)
+                if self.proc.poll() is not None:
+                    log("hardware encoder stopped, recording in software instead")
+                    HW["ok"] = False
+                    for f in folder.glob("*.mkv"):   # only the empty start it just made
+                        if f.stat().st_mtime >= began - 1 and f.stat().st_size < 1_000_000:
+                            f.unlink(missing_ok=True)
+                    SEGLIST.unlink(missing_ok=True)
+                    self.proc = self.launch(record_cmd(self.cfg, args, has_audio, pattern,
+                                                       seconds, start_no, stamp), has_audio)
             if has_audio:
                 self.meter.watch(self.proc)
             self.folder, self.part = folder, (0.0, "")
@@ -821,6 +895,13 @@ class Recorder:
         self.seen_since = self.lost_since = None
         self.state = "recording"
         log("recording" + (f", a new file every {split} min" if seconds else ""))
+
+    @staticmethod
+    def launch(cmd, has_audio):
+        proc = subprocess.Popen(cmd, start_new_session=True, stderr=subprocess.PIPE,
+                                stdout=subprocess.PIPE if has_audio else subprocess.DEVNULL)
+        log_output(proc, "ffmpeg:")
+        return proc
 
     def stop(self, convert=True):
         self.state = "saving"
@@ -1092,6 +1173,11 @@ def diagnostics(rec):
         add("Sound", audio or "not found, recording without sound", bool(audio))
     else:
         add("Capture dongle", "not found. Check its USB plug", False)
+    light = light_mode(rec.cfg)
+    enc = "software encoder"
+    if light and HW["ok"]:
+        enc = "hardware encoder"
+    add("Performance", f"{'Light' if light else 'Full quality'}, {enc} ({pi_model() or 'unknown model'})")
     s = find_stick()
     if s:
         free = ""
@@ -1243,8 +1329,10 @@ class Web(BaseHTTPRequestHandler):
             elif path == "/api/diagnostics":
                 self.reply(200, diagnostics(rec))
             elif path == "/api/settings":
-                keys = ("standard", "input", "aspect", "auto_record", "split", "date_stamp")
-                self.reply(200, {**{k: rec.cfg[k] for k in keys}, "inputs": list_inputs()})
+                keys = ("standard", "input", "aspect", "auto_record", "split", "date_stamp",
+                        "performance")
+                self.reply(200, {**{k: rec.cfg[k] for k in keys}, "inputs": list_inputs(),
+                                 "model": pi_model(), "light": light_mode(rec.cfg)})
             elif path == "/preview.jpg":
                 rec.preview.wanted = time.monotonic()
                 try:
@@ -1356,10 +1444,13 @@ class Web(BaseHTTPRequestHandler):
                 subprocess.Popen(["systemctl", "poweroff"])
                 return
             ok = {"standard": r"PAL|NTSC", "aspect": r"4:3|16:9", "input": r"\d",
-                  "auto_record": r"on|off", "split": "|".join(SPLITS), "date_stamp": r"on|off"}
+                  "auto_record": r"on|off", "split": "|".join(SPLITS), "date_stamp": r"on|off",
+                  "performance": r"auto|full|light"}
             if not data or not all(k in ok and re.fullmatch(ok[k], str(v)) for k, v in data.items()):
                 return self.reply(400, {"error": "Invalid setting"})
             save_conf(rec.cfg, {k: str(v) for k, v in data.items()})
+            if "performance" in data and light_mode(rec.cfg):
+                threading.Thread(target=hw_encoder, daemon=True).start()
             if "auto_record" in data:
                 rec.auto_blocked = False
                 log("automatic recording", data["auto_record"])
@@ -1623,6 +1714,8 @@ def run():
     threading.Thread(target=watch_keys, args=(rec,), daemon=True).start()
     threading.Thread(target=auto_hotspot, args=(cfg,), daemon=True).start()
     threading.Thread(target=stamp_loop, args=(cfg,), daemon=True).start()
+    if light_mode(cfg):   # find out now, so the first recording doesn't wait for it
+        threading.Thread(target=hw_encoder, daemon=True).start()
     try:
         start_web(rec, cfg.getint("web_port"))
     except OSError as e:

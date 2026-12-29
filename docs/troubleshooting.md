@@ -36,8 +36,10 @@ From a computer: `sudo camcorder check`, and the live log with
   supply at home, or a 5 V / 3 A power bank with a short, thick cable.
 - `journalctl -k | grep -i voltage` shows when it happened.
 
-**The video stutters or drops frames**
-- Set `preset = ultrafast` in `/etc/camcorder.conf`, then
+**The video stutters or drops frames, or the page lags (Pi 3 and older)**
+- Settings → **Performance → Light**. It's chosen automatically on a Pi 3 or older.
+  Diagnostics shows **Performance**, and whether the Pi's hardware encoder is used.
+- On a Pi 4 you can also set `preset = ultrafast` in `/etc/camcorder.conf`, then
   `sudo systemctl restart camcorder`.
 - Run `dmesg | grep -i voltage`. "Undervoltage" means the power bank or cable is
   too weak: use one rated 5 V / 3 A.

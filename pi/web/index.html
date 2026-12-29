@@ -135,7 +135,9 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
   <label class="row">Start recording<select data-key="auto_record"><option value="off">By hand</option><option value="on">Automatically</option></select></label>
   <label class="row">Split recordings<select data-key="split"><option value="off">Off</option><option value="5">Every 5 min</option><option value="10">Every 10 min</option><option value="15">Every 15 min</option><option value="30">Every 30 min</option></select></label>
   <label class="row">Date stamp<select data-key="date_stamp"><option value="off">Off</option><option value="on">On</option></select></label>
+  <label class="row">Performance<select data-key="performance"><option value="auto">Automatic</option><option value="full">Full quality (Pi 4, Pi 5)</option><option value="light">Light (Pi 3 and older)</option></select></label>
  </div>
+ <p class="note" id="perfnote" style="padding:8px 2px 0"></p>
  <p class="note" style="padding:8px 2px 0"><b>Automatically</b> records whenever the camcorder is on. <b>Split recordings</b> starts a new file every few minutes, with nothing lost in between, so files stay small. <b>Date stamp</b> puts the date and time in the corner of the video, like an old camcorder.</p>
 </section>
 <section id="wifi">
@@ -347,6 +349,9 @@ async function loadSettings(){
     sel.replaceChildren(...list.map(([v,t])=>new Option(t,v)));
     document.querySelectorAll('[data-key]').forEach(e=>e.value=s[e.dataset.key]);
     $('finder').classList.toggle('wide',s.aspect==='16:9');
+    $('perfnote').textContent=(s.model?'This is a '+s.model+'. ':'')+(s.light
+      ?'Light mode is on: the Pi\'s own video chip records where it can, and the live picture is smaller and slower, so an older Pi keeps up.'
+      :'Full quality is on. If the picture or the page lags, choose Light.');
   }catch(e){}
 }
 document.querySelectorAll('[data-key]').forEach(e=>e.onchange=async()=>{
