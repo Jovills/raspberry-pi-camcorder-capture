@@ -41,15 +41,23 @@ def load_conf():
     return c["camcorder"]
 
 
+CONF_LOCK = threading.Lock()
+
+
 def save_conf(cfg, changes):
     """Change values in the config file but keep its comments."""
+    with CONF_LOCK:   # two settings changes at once must not trip over each other
+        _save_conf(cfg, changes)
+
+
+def _save_conf(cfg, changes):
     text = Path(CONF).read_text() if Path(CONF).exists() else "[camcorder]\n"
     for k, v in changes.items():
         cfg[k] = v
         text, n = re.subn(rf"(?m)^{k}\s*=.*$", f"{k} = {v}", text)
         if not n:
             text = text.rstrip("\n") + f"\n{k} = {v}\n"
-    tmp = Path(CONF + ".new")
+    tmp = Path(f"{CONF}.{os.getpid()}.{threading.get_ident()}.new")
     tmp.write_text(text)
     tmp.replace(CONF)
 
