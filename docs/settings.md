@@ -21,6 +21,7 @@ sudo systemctl restart camcorder
 | `auto_record` | `off` / `on` | Record whenever the camcorder sends a picture |
 | `split` | `off` / `5` / `10` / `15` / `30` | Start a new file every so many minutes, with nothing lost in between |
 | `date_stamp` | `off` / `on` | Date and time in the corner of the video and photos |
+| `live_view` | `on` / `off` | The live picture on the phone. Set with the button beside the record button. Off: no live picture is made, except for a moment when you take a photo, or for automatic recording |
 | `performance` | `auto` / `full` / `light` | Light: the Pi's hardware video encoder (software if it has none) and a smaller live picture at 5 fps (2 fps while recording). `auto` picks light on a Pi 3 or older |
 | `auto_threshold` | `6` | How much detail counts as a picture. The dongle's blue or black "no signal" screen scores close to 0. Diagnostics shows the current level |
 

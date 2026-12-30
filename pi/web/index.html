@@ -38,11 +38,13 @@ button,select,input{font:inherit;color:inherit;touch-action:manipulation}
 #shutter{display:block;width:92px;height:92px;margin:6px auto 8px;border-radius:50%;border:4px solid var(--text);background:none;padding:7px}
 #shutter span{display:block;width:100%;height:100%;border-radius:50%;background:var(--rec);transition:.18s}
 #shutter.on span{border-radius:9px;transform:scale(.55)}
-#shutter:disabled,#snap:disabled{opacity:.35}
+#shutter:disabled,#snap:disabled,#live:disabled{opacity:.35}
 #label{text-align:center;font-weight:600}
 .side{justify-self:center;text-align:center;margin-top:24px}
-#snap{width:58px;height:58px;border-radius:50%;border:3px solid var(--text);background:none;display:grid;place-items:center;padding:0}
-#snap svg{width:26px;height:26px}
+#snap,#live{width:58px;height:58px;border-radius:50%;border:3px solid var(--text);background:none;display:grid;place-items:center;padding:0;color:var(--text)}
+#snap svg,#live svg{width:26px;height:26px}
+#live[aria-pressed="false"]{border-color:var(--dim);color:var(--dim)}
+#live[aria-pressed="true"] .slash{display:none}
 .side p{font-size:14px;color:var(--dim);margin-top:6px}
 :focus-visible{outline:3px solid #7cc4ff;outline-offset:3px}
 h2{font-size:17px;margin:0 0 8px}
@@ -103,7 +105,12 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
 <p id="status" role="status"></p>
 <p id="lost" role="status" hidden></p>
 <div id="controls">
- <span></span>
+ <div class="side">
+  <button id="live" aria-pressed="true" aria-label="Live view">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>
+  </button>
+  <p id="livelabel" aria-hidden="true">Live view</p>
+ </div>
  <div><button id="shutter" aria-labelledby="label" disabled><span></span></button><p id="label">Record</p></div>
  <div class="side">
   <button id="snap" aria-label="Take a photo" disabled>
@@ -194,7 +201,15 @@ details.help code{font:14px ui-monospace,Menlo,monospace;color:var(--text)}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let state='',pending=0,off=false,fails=0,last={},notice='',noticeUntil=0,updating=false;
+let state='',pending=0,off=false,fails=0,last={},notice='',noticeUntil=0,updating=false,liveOn=true,liveSetAt=0;
+// Live view on/off. Off saves the Pi a little work; recording and photos still work
+function liveUI(){
+  $('live').setAttribute('aria-pressed',String(liveOn));
+  $('livelabel').textContent=liveOn?'Live view':'Live view off';
+  if(!liveOn){ $('pic').hidden=true; $('nopic').hidden=false;
+    $('nopic').textContent='Live view is off. Recording and photos still work.'; }
+  else if($('pic').hidden) $('nopic').textContent='Waiting for a picture';
+}
 async function api(path,body,ms=8000){
   const o=body===undefined?{}:{method:'POST',headers:{'X-Camcorder':'1'},body:JSON.stringify(body)};
   const r=await fetch('/api/'+path,{...o,signal:AbortSignal.timeout(ms)});
@@ -218,7 +233,8 @@ function show(s){
   if(pending&&(state!==was||Date.now()-pending>5000)) pending=0;
   $('rec').hidden=!on; $('time').textContent=on?clock(s.seconds):'';
   $('shutter').classList.toggle('on',on); $('shutter').disabled=busy||!!pending;
-  $('snap').disabled=busy||$('pic').hidden;
+  if(typeof s.live_view==='boolean'&&s.live_view!==liveOn&&Date.now()>liveSetAt+3000){ liveOn=s.live_view; liveUI(); }
+  $('snap').disabled=busy||(liveOn&&$('pic').hidden);
   $('label').textContent=on?'Stop':state==='saving'?'Saving':state==='starting'?'Starting':'Record';
   for(const id of ['lib','set','off','wifi','share','upd']) $(id).hidden=!idle;
   if(Date.now()<noticeUntil) say(notice);
@@ -252,10 +268,10 @@ async function picture(){
   const img=$('pic'), nopic=$('nopic');
   let shown=null;
   while(!off){
-    if(document.hidden){ await wait(500); continue; }
+    if(document.hidden||!liveOn){ await wait(500); continue; }
     const ctl=new AbortController();
     let last=Date.now(), got=false;
-    const dog=setInterval(()=>{ if(document.hidden||Date.now()-last>3000) ctl.abort(); },500);
+    const dog=setInterval(()=>{ if(document.hidden||!liveOn||Date.now()-last>3000) ctl.abort(); },500);
     try{
       const r=await fetch('/stream.mjpg?'+Date.now(),{signal:ctl.signal,cache:'no-store'});
       const rd=r.body.getReader();
@@ -278,7 +294,8 @@ async function picture(){
       }
     }catch(e){}
     clearInterval(dog);
-    if(!got){ img.hidden=true; nopic.hidden=false;
+    if(!liveOn) liveUI();
+    else if(!got){ img.hidden=true; nopic.hidden=false;
       nopic.textContent='No picture yet. Check that the dongle is plugged in and the camcorder is on.'; }
     await wait(got?150:1000);
   }
@@ -294,7 +311,7 @@ async function meter(){
       const quiet=m.levels&&Math.max(...lv)<-50;
       quietSince=quiet?(quietSince||Date.now()):0;
       $('mnote').textContent=m.audio===false?'The dongle has no sound input':
-        (quietSince&&Date.now()-quietSince>3000&&!$('pic').hidden)?'No sound. Check the red and white plugs':'';
+        (quietSince&&Date.now()-quietSince>3000&&(!liveOn||!$('pic').hidden))?'No sound. Check the red and white plugs':'';
     }catch(e){}
     await wait(200);
   }
@@ -364,6 +381,11 @@ document.querySelectorAll('[data-key]').forEach(e=>e.onchange=async()=>{
 $('shutter').onclick=async()=>{
   pending=Date.now(); $('shutter').disabled=true;
   try{ await api(state==='recording'?'stop':'start',{}); }catch(e){ pending=0; say(e.message,true); }
+};
+$('live').onclick=async()=>{
+  const want=!liveOn; liveOn=want; liveSetAt=Date.now(); liveUI();
+  try{ await api('live',{on:want}); }
+  catch(e){ liveOn=!want; liveUI(); tell(e.message); }
 };
 $('snap').onclick=async()=>{
   $('snap').disabled=true;

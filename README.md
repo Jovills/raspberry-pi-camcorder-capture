@@ -39,6 +39,8 @@ is free: no app store, no account and no internet needed.
 - **Network folder**: open the recordings from Windows or a Mac over Wi-Fi, at
   `\\raspberrypi.local\camcorder`, without unplugging the stick.
 - **Update button**: get the newest version from GitHub straight from the phone page.
+- **Live view on/off** button beside the record button. Off saves the Pi a little work;
+  recording and photos still work.
 - **Light mode for older Pis**: on a Raspberry Pi 3 it uses the Pi's own video chip and
   a smaller live picture, so it keeps up. Chosen automatically, or set it in Settings.
 - **Diagnostics** on the phone page: dongle, picture format, sound, USB stick, clock,

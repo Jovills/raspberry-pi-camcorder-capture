@@ -36,7 +36,8 @@ def load_conf():
         "standard": "PAL", "input": "0", "aspect": "4:3", "crf": "18",
         "preset": "superfast", "motion": "normal", "button_gpio": "17", "led_gpio": "27",
         "web_port": "80", "auto_record": "off", "auto_threshold": "6",
-        "split": "off", "date_stamp": "off", "performance": "auto"}})
+        "split": "off", "date_stamp": "off", "performance": "auto",
+                         "live_view": "on"}})
     c.read(CONF)
     return c["camcorder"]
 
@@ -376,7 +377,15 @@ def hw_encoder():
         return HW["ok"]
 
 
+def live_on(cfg):
+    """The live picture on the phone. Off saves the Pi a little work: then the
+    picture is only made when a photo or automatic recording needs it."""
+    return cfg.get("live_view", "on") != "off"
+
+
 def live_fps(cfg, recording=False):
+    if not live_on(cfg):
+        return 2   # only for automatic recording to see whether there's a picture
     if light_mode(cfg):
         return 2 if recording else 5
     return LIVE_FPS
@@ -418,10 +427,12 @@ def preview_cmd(cfg, args, has_audio, stamp):
     return cmd + (meter_out() if has_audio else [])
 
 
-def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp, hw=False):
+def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp, hw=False,
+               live=True):
     """One ffmpeg makes the recording, the live picture, the photo frame and the
     sound level. The recording is cut into parts with no gap between them.
-    hw uses the Pi's hardware encoder, for light mode."""
+    hw uses the Pi's hardware encoder, for light mode. live=False leaves out the
+    live picture."""
     small, big = picture_sizes(cfg)
     light = light_mode(cfg)
     # 25/30 fps keeps the camcorder look. "smooth" gives 50/60 fps, which light mode skips.
@@ -430,9 +441,10 @@ def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp, hw=F
     deint = f"bwdif=mode={mode}"
     st = "," + stamp_filter() if stamp else ""
     dar = cfg["aspect"].replace(":", "/")
-    fc = (f"[0:v]{deint},format=yuv420p{st},setdar={dar},split=3[rec][a][b];"
-          f"[a]fps={live_fps(cfg, recording=True)},scale={small},format=yuvj420p[pv];"
-          f"[b]fps={1 if light else 2},scale={big},setsar=1,format=yuvj420p[st]")
+    fc = (f"[0:v]{deint},format=yuv420p{st},setdar={dar},split={3 if live else 2}[rec][b]"
+          + (f"[a];[a]fps={live_fps(cfg, recording=True)},scale={small},format=yuvj420p[pv]"
+             if live else "") +
+          f";[b]fps={1 if light else 2},scale={big},setsar=1,format=yuvj420p[st]")
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostdin", *args,
            "-filter_complex", fc, "-map", "[rec]"]
     if has_audio:
@@ -452,7 +464,8 @@ def record_cmd(cfg, args, has_audio, pattern, seconds, start_number, stamp, hw=F
             "-segment_list", str(SEGLIST), "-segment_list_type", "csv"]
     cmd += ["-strftime", "1"] if start_number is None else \
         ["-segment_start_number", str(start_number)]
-    cmd += [pattern, *image_out("[pv]", PREVIEW, 7), *image_out("[st]", STILL, 3)]
+    cmd += [pattern, *(image_out("[pv]", PREVIEW, 7) if live else []),
+            *image_out("[st]", STILL, 3)]
     return cmd + (meter_out() if has_audio else [])
 
 
@@ -733,11 +746,14 @@ class Preview:
     def __init__(self, rec):
         self.rec, self.lock = rec, threading.Lock()
         self.proc, self.wanted, self.retry = None, 0, 0
+        self.photo_until = 0   # a photo needs a picture, even with live view off
 
     def tick(self):
         with self.lock:
             idle = self.rec.state in ("ready", "error")
-            watching = time.monotonic() - self.wanted < 6
+            now = time.monotonic()
+            watching = ((live_on(self.rec.cfg) and now - self.wanted < 6)
+                        or self.rec.auto_on() or now < self.photo_until)
             if self.proc and (self.proc.poll() is not None or not watching or not idle):
                 self._stop()
                 self.retry = time.monotonic() + 3
@@ -859,7 +875,8 @@ class Recorder:
     def status(self):
         s = {"state": self.state, "message": self.message, "auto": self.auto_on(),
              "level": self.level, "wifi": wifi_state(), "clock": clock_source(),
-             "audio": self.has_audio, "version": version()}
+             "audio": self.has_audio, "version": version(),
+             "live_view": live_on(self.cfg)}
         lost = damaged(20)
         if lost:
             s["damaged"] = min(100, round(lost * 100 / (20 * self.fps())))
@@ -905,9 +922,11 @@ class Recorder:
             if not has_audio:
                 log("warning: dongle has no sound device, recording picture only")
             hw = light_mode(self.cfg) and hw_encoder()
+            # automatic recording watches the live picture to stop, so it keeps it
+            live = live_on(self.cfg) or self.auto_on()
             began = time.time()
             self.proc = self.launch(record_cmd(self.cfg, args, has_audio, pattern, seconds,
-                                               start_no, stamp, hw), has_audio)
+                                               start_no, stamp, hw, live), has_audio)
             if hw:
                 # if the hardware encoder fails on this picture, carry on in software
                 for _ in range(30):
@@ -922,7 +941,8 @@ class Recorder:
                             f.unlink(missing_ok=True)
                     SEGLIST.unlink(missing_ok=True)
                     self.proc = self.launch(record_cmd(self.cfg, args, has_audio, pattern,
-                                                       seconds, start_no, stamp), has_audio)
+                                                       seconds, start_no, stamp, live=live),
+                                            has_audio)
             if has_audio:
                 self.meter.watch(self.proc)
             self.folder, self.part = folder, (0.0, "")
@@ -981,8 +1001,22 @@ class Recorder:
         """Save the current picture as a photo on the stick."""
         if self.state in ("starting", "saving"):
             raise RuntimeError("Busy, try again in a moment")
+        def fresh(since=0):
+            try:
+                t = STILL.stat().st_mtime
+                return t > since and time.time() - t < 3
+            except OSError:
+                return False
+        if not fresh() and self.idle():
+            # live view is off, so nothing is making pictures: start for a moment
+            asked = time.time()
+            until = time.monotonic() + 7
+            self.preview.photo_until = time.monotonic() + 8
+            while time.monotonic() < until and not fresh(asked):
+                self.preview.tick()
+                time.sleep(0.2)
         try:
-            if time.time() - STILL.stat().st_mtime > 3:
+            if not fresh():
                 raise FileNotFoundError
             data = STILL.read_bytes()
         except FileNotFoundError:
@@ -1309,6 +1343,8 @@ class Web(BaseHTTPRequestHandler):
     def stream(self):
         """The live picture as one long MJPEG stream: each new frame is pushed the
         moment ffmpeg writes it, with no asking and waiting per frame."""
+        if not live_on(self.rec.cfg):
+            return self.reply(409, {"error": "Live view is off"})
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
@@ -1316,7 +1352,7 @@ class Web(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         last, quiet_since = None, time.monotonic()
-        while True:
+        while live_on(self.rec.cfg):
             self.rec.preview.wanted = time.monotonic()
             try:
                 stamp = PREVIEW.stat().st_mtime_ns
@@ -1467,6 +1503,15 @@ class Web(BaseHTTPRequestHandler):
                 return self.reply(202, {})
             if self.path == "/api/snapshot":
                 return self.reply(200, {"name": rec.snapshot()})
+            if self.path == "/api/live":   # works while recording too
+                on = data.get("on")
+                if not isinstance(on, bool):
+                    raise ValueError("on must be true or false")
+                save_conf(rec.cfg, {"live_view": "on" if on else "off"})
+                if not on and rec.idle() and not rec.auto_on():
+                    rec.preview.stop()
+                log("live view", "on" if on else "off")
+                return self.reply(200, {"live_view": on})
             if self.path == "/api/clock":
                 return self.reply(200, {"source": set_clock(
                     data.get("time"), data.get("tz"), not rec.idle())})
