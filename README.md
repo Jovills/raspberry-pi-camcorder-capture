@@ -347,4 +347,14 @@ ios-app/            an optional native iPhone app (needs a Mac to build; not nee
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Free for personal and other noncommercial use: you can use it, change it and share it,
+as long as nobody makes money from it and the license goes with it. **Selling it, or using
+it in a product or a paid service, needs my permission.** To ask, open an issue on this
+repository.
+
+| Part | License |
+|---|---|
+| Software (`pi/`, `install.sh`, `ios-app/`) | [PolyForm Noncommercial 1.0.0](LICENSE) |
+| 3D-printed case (`enclosure/`), pictures and guides (`docs/`, this README) | [CC BY-NC-SA 4.0](LICENSE-CC-BY-NC-SA-4.0.txt): credit Jovills, noncommercial only, share changes under the same license |
+
+Copies published before 30 December 2026 were under the MIT license.
